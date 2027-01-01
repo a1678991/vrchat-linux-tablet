@@ -1,0 +1,795 @@
+--- a/arch/riscv/include/asm/asm.h
++++ b/arch/riscv/include/asm/asm.h
+@@ -196,4 +196,28 @@
+ 
+ #endif /* __ASSEMBLER__ */
+ 
++#if defined(__ASSEMBLER__) && defined(CONFIG_LX_BLOCK)
++/*
++ * Leave to label 8 unless "size" is large and "bits" (all operands ored) is
++ * dword aligned. custom-0: rs1 = physical destination, rs2 = source or x0 for
++ * zeros, rs3 = bytes. The machine ends its advance, commits every store, runs
++ * the block pass and goes on.
++ */
++.macro lx_block_try size bits t
++	li	\t, CONFIG_LX_BLOCK_MIN
++	bltu	\size, \t, 8f
++	andi	\t, \bits, 7
++	bnez	\t, 8f
++.endm
++/* Linear map address to physical, or leave to 8 for any other address. */
++.macro lx_block_phys d s t
++	li	\t, 0xffffffd600000000
++	sub	\d, \s, \t
++	srli	\t, \d, 30
++	bnez	\t, 8f
++	li	\t, 0x80000000
++	add	\d, \d, \t
++.endm
++#endif
++
+ #endif /* _ASM_RISCV_ASM_H */
+--- a/arch/riscv/kernel/traps.c
++++ b/arch/riscv/kernel/traps.c
+@@ -170,6 +170,8 @@
+ DO_ERROR_INFO(do_trap_insn_fault,
+ 	SIGSEGV, SEGV_ACCERR, "instruction access fault");
+ 
++bool lx_float_trap(struct pt_regs *regs);
++
+ asmlinkage __visible __trap_section void do_trap_insn_illegal(struct pt_regs *regs)
+ {
+ 	bool handled;
+@@ -179,6 +181,8 @@
+ 		local_irq_enable();
+ 
+ 		handled = riscv_v_first_use_handler(regs);
++		if (IS_ENABLED(CONFIG_LX_TERM) && !handled)
++			handled = lx_float_trap(regs);
+ 		if (!handled)
+ 			do_trap_error(regs, SIGILL, ILL_ILLOPC, regs->epc,
+ 				      "Oops - illegal instruction");
+--- a/arch/riscv/lib/memcpy.S
++++ b/arch/riscv/lib/memcpy.S
+@@ -8,6 +8,16 @@
+ 
+ /* void *memcpy(void *, const void *, size_t) */
+ SYM_FUNC_START(__memcpy)
++#ifdef CONFIG_LX_BLOCK
++	or	a5, a0, a2
++	or	a5, a5, a1
++	lx_block_try a2 a5 a3
++	lx_block_phys a4 a0 a3
++	lx_block_phys a5 a1 a3
++	.insn r4 0x0b, 0, 0, x0, a4, a5, a2
++	ret
++8:
++#endif
+ 	move t6, a0  /* Preserve return value */
+ 
+ 	/* Defer to byte-oriented copy for small sizes */
+--- a/arch/riscv/lib/memset.S
++++ b/arch/riscv/lib/memset.S
+@@ -9,6 +9,15 @@
+ 
+ /* void *memset(void *, int, size_t) */
+ SYM_FUNC_START(__memset)
++#ifdef CONFIG_LX_BLOCK
++	bnez	a1, 8f
++	or	a5, a0, a2
++	lx_block_try a2 a5 a3
++	lx_block_phys a4 a0 a3
++	.insn r4 0x0b, 0, 0, x0, a4, x0, a2
++	ret
++8:
++#endif
+ 	move t0, a0  /* Preserve return value */
+ 
+ 	/* Defer to byte-oriented fill for small sizes */
+--- a/drivers/char/random.c
++++ b/drivers/char/random.c
+@@ -252,7 +252,7 @@
+ 	u8 key[CHACHA_KEY_SIZE];
+ 
+ 	/* Immediately schedule the next reseeding, so that it fires sooner rather than later. */
+-	if (likely(system_unbound_wq))
++	if (!IS_ENABLED(CONFIG_LX_NO_RESEED) && likely(system_unbound_wq))
+ 		queue_delayed_work(system_unbound_wq, &next_reseed, crng_reseed_interval());
+ 
+ 	extract_entropy(key, sizeof(key));
+@@ -972,7 +972,7 @@
+ 		credit_init_bits(len * 8);
+ }
+ 
+-#if IS_ENABLED(CONFIG_VMGENID)
++#if IS_ENABLED(CONFIG_VMGENID) || IS_ENABLED(CONFIG_LX_TERM)
+ static BLOCKING_NOTIFIER_HEAD(vmfork_chain);
+ 
+ /*
+--- a/drivers/tty/Makefile
++++ b/drivers/tty/Makefile
+@@ -29,3 +29,5 @@
+ obj-$(CONFIG_RPMSG_TTY)		+= rpmsg_tty.o
+ 
+ obj-y += ipwireless/
++obj-$(CONFIG_LX_PORT)		+= lx_port.o
++obj-$(CONFIG_LX_TERM)		+= lx_term.o lx_float.o
+--- a/drivers/tty/hvc/Kconfig
++++ b/drivers/tty/hvc/Kconfig
+@@ -118,6 +118,57 @@
+ 
+ 	  If you don't know what do to here, say N.
+ 
++config LX_TERM
++	bool "xterm in guest memory, for a shader"
++	depends on RISCV_SBI && !VT
++
++config LX_TERM_COLUMNS
++	int "Columns at the start"
++	depends on LX_TERM
++	default 100
++
++config LX_TERM_ROWS
++	int "Rows at the start"
++	depends on LX_TERM
++	default 30
++
++config LX_CON
++	bool "VT text console in guest memory, for a shader"
++	depends on RISCV_SBI && VT
++
++config LX_PORT
++	bool "Byte channels to the world beside the console"
++	depends on RISCV_SBI
++
++config LX_WIDE
++	bool "VT text console with 32-bit cells in guest memory"
++	depends on RISCV_SBI && VT && !LX_CON
++	select LX_PORT
++
++config LX_CON_PLAIN
++	bool "Store runs of plain ASCII without the per-character path"
++	depends on LX_CON
++
++config LX_BLOCK
++	bool "Clear and copy large blocks with one custom instruction"
++
++config LX_BLOCK_MIN
++	int "Smallest block in bytes"
++	depends on LX_BLOCK
++	default 4096
++
++config LX_FAULT_AROUND
++	int "Bytes of page cache one read fault maps"
++	default 65536
++
++config LX_NO_RESEED
++	bool "Seed the random generator once, so that an idle machine stays asleep"
++
++config HVC_LX
++	bool "SBI console with an interrupt"
++	depends on RISCV_SBI
++	select HVC_DRIVER
++
+ config HVCS
+ 	tristate "IBM Hypervisor Virtual Console Server support"
+ 	depends on PPC_PSERIES && HVC_CONSOLE
+--- a/drivers/tty/hvc/Makefile
++++ b/drivers/tty/hvc/Makefile
+@@ -11,3 +11,4 @@
+ obj-$(CONFIG_HVC_UDBG)		+= hvc_udbg.o
+ obj-$(CONFIG_HVC_RISCV_SBI)	+= hvc_riscv_sbi.o
+ obj-$(CONFIG_HVCS)		+= hvcs.o
++obj-$(CONFIG_HVC_LX) += hvc_lx.o
+--- a/drivers/tty/n_tty.c
++++ b/drivers/tty/n_tty.c
+@@ -28,6 +28,9 @@
+  *		EAGAIN
+  */
+ 
++#include <linux/lx_port.h>
++#include <linux/tty_flip.h>
++#include <linux/sched/signal.h>
+ #include <linux/bitmap.h>
+ #include <linux/bitops.h>
+ #include <linux/ctype.h>
+@@ -516,6 +519,22 @@
+ 
+ 	guard(mutex)(&ldata->output_lock);
+ 
++#ifdef CONFIG_LX_WIDE
++	{
++		ssize_t done;
++
++		if (lx_con_cooked(tty, buf, nr, &done, &ldata->column)) {
++			ldata->canon_column = 0;
++			return done;
++		}
++	}
++#endif
++#ifdef CONFIG_LX_TERM
++	if (lx_term_cooked(tty, buf, nr, &ldata->column)) {
++		ldata->canon_column = 0;
++		return nr;
++	}
++#endif
+ 	space = tty_write_room(tty);
+ 	if (space == 0)
+ 		return 0;
+@@ -1048,10 +1067,61 @@
+ }
+ 
+ 
++#ifdef CONFIG_LX_TERM
++unsigned int lx_reads; /* how often a program took something, for lx_term.c */
++
++/*
++ * Does a program of this job take Ctrl+C in hand, as less does, which then goes
++ * on? A fresh copy of the shell does not: it still has the shell's handler, and
++ * dies of it.
++ */
++static bool lx_in_hand(struct pid *job, struct pid *shell)
++{
++	struct task_struct *p, *s;
++	__sighandler_t theirs = SIG_DFL, h;
++	bool in_hand = false;
++
++	read_lock(&tasklist_lock);
++	s = pid_task(shell, PIDTYPE_TGID);
++	if (s)
++		theirs = s->sighand->action[SIGINT - 1].sa.sa_handler;
++	do_each_pid_task(job, PIDTYPE_PGID, p) {
++		h = p->sighand->action[SIGINT - 1].sa.sa_handler;
++		if (h != SIG_DFL && !(p->flags & PF_EXITING) && !(p->flags & PF_FORKNOEXEC && h == theirs))
++			in_hand = true;
++	} while_each_pid_task(job, PIDTYPE_PGID, p);
++	read_unlock(&tasklist_lock);
++	return in_hand;
++}
++
++/*
++ * A program needs 300 rounds to begin and 300 to end. Ctrl+C in that time meets
++ * nobody, or half of a pipe whose last program then ends well, and the shell,
++ * which only looks at how the job ended, went on with its loop. So the shell
++ * hears of it too. It waits for the job first, whatever it hears.
++ */
++static void lx_tell_shell(struct tty_struct *tty, struct pid *job)
++{
++	struct pid *shell;
++	unsigned long flags;
++
++	spin_lock_irqsave(&tty->ctrl.lock, flags);
++	shell = get_pid(tty->ctrl.shell);
++	spin_unlock_irqrestore(&tty->ctrl.lock, flags);
++	if (shell && !lx_in_hand(job, shell))
++		kill_pid(shell, SIGINT, 1);
++	put_pid(shell);
++}
++#else
++static inline void lx_tell_shell(struct tty_struct *tty, struct pid *job) { }
++#endif
++
+ static void __isig(int sig, struct tty_struct *tty)
+ {
+ 	struct pid *tty_pgrp = tty_get_pgrp(tty);
+ 	if (tty_pgrp) {
++		if (sig == SIGINT)
++			lx_tell_shell(tty, tty_pgrp);
+ 		kill_pgrp(tty_pgrp, sig, 1);
+ 		put_pid(tty_pgrp);
+ 	}
+@@ -2307,6 +2377,9 @@
+ 
+ 	if (kb - kbuf)
+ 		retval = kb - kbuf;
++#ifdef CONFIG_LX_TERM
++	lx_reads++;
++#endif
+ 
+ 	return retval;
+ more_to_be_read:
+--- a/drivers/tty/tty_buffer.c
++++ b/drivers/tty/tty_buffer.c
+@@ -19,6 +19,7 @@
+ #include <linux/delay.h>
+ #include <linux/module.h>
+ #include <linux/ratelimit.h>
++#include <linux/poll.h>
+ #include "tty.h"
+ 
+ #define MIN_TTYB_SIZE	256
+@@ -623,5 +624,32 @@
+ 
+ void tty_buffer_flush_work(struct tty_port *port)
+ {
++#ifdef CONFIG_LX_TERM
++	if (port->buf.direct) {
++		port->buf.direct = false;
++		flush_to_ldisc(&port->buf.work);
++	}
++	if (!work_busy(&port->buf.work))
++		return;
++#endif
+ 	flush_work(&port->buf.work);
+ }
++
++#ifdef CONFIG_LX_TERM
++/*
++ * tty_flip_buffer_push() for a key. A program that already waits for it is woken
++ * at once and runs the line discipline itself, in tty_buffer_flush_work(). That
++ * saves a kernel thread and two context switches for every key.
++ */
++void lx_flip_push(struct tty_port *port, struct tty_struct *tty)
++{
++	struct tty_bufhead *buf = &port->buf;
++
++	tty_flip_buffer_commit(buf->tail);
++	if (tty && waitqueue_active(&tty->read_wait) && !work_busy(&buf->work)) {
++		buf->direct = true;
++		wake_up_interruptible_poll(&tty->read_wait, EPOLLIN | EPOLLRDNORM);
++	} else
++		queue_work(system_unbound_wq, &buf->work);
++}
++#endif
+--- a/drivers/tty/tty_io.c
++++ b/drivers/tty/tty_io.c
+@@ -1532,6 +1532,7 @@
+ 
+ 	put_pid(tty->ctrl.pgrp);
+ 	put_pid(tty->ctrl.session);
++	put_pid(tty->ctrl.shell);
+ 	free_tty_struct(tty);
+ }
+ 
+--- a/drivers/tty/tty_jobctrl.c
++++ b/drivers/tty/tty_jobctrl.c
+@@ -524,6 +524,9 @@
+ 	retval = 0;
+ 	put_pid(real_tty->ctrl.pgrp);
+ 	real_tty->ctrl.pgrp = get_pid(pgrp);
++	/* A job does this for itself while the shell waits, or the shell does it for the job. */
++	put_pid(real_tty->ctrl.shell);
++	real_tty->ctrl.shell = get_pid(task_tgid(task_pgrp(current) == pgrp ? rcu_dereference(current->real_parent) : current));
+ out_unlock:
+ 	rcu_read_unlock();
+ out_unlock_ctrl:
+--- a/drivers/tty/vt/Makefile
++++ b/drivers/tty/vt/Makefile
+@@ -7,6 +7,8 @@
+ obj-$(CONFIG_VT)			+= vt_ioctl.o vc_screen.o \
+ 					   selection.o keyboard.o \
+ 					   vt.o defkeymap.o
++obj-$(CONFIG_LX_CON)			+= lx_con.o
++obj-$(CONFIG_LX_WIDE)			+= lx_wide.o
+ obj-$(CONFIG_CONSOLE_TRANSLATIONS)	+= consolemap.o consolemap_deftbl.o \
+ 					   ucs.o
+ 
+--- a/drivers/tty/vt/vt.c
++++ b/drivers/tty/vt/vt.c
+@@ -124,7 +124,12 @@
+ };
+ 
+ static struct con_driver registered_con_driver[MAX_NR_CON_DRIVER];
++#if defined(CONFIG_LX_CON) || defined(CONFIG_LX_WIDE)
++extern const struct consw lx_con;
++const struct consw *conswitchp = &lx_con;
++#else
+ const struct consw *conswitchp;
++#endif
+ 
+ /*
+  * Here is the default bell parameters: 750HZ, 1/8th of a second
+@@ -321,6 +326,12 @@
+  * Code to manage unicode-based screen buffers
+  */
+ 
++#ifdef CONFIG_LX_WIDE
++#include <linux/lx_port.h>
++#include "lx_wide.h"
++struct tty_driver *console_driver;
++#else
++#define LX_LEFT 0
+ /*
+  * Our screen buffer is preceded by an array of line pointers so that
+  * scrolling only implies some pointer shuffling.
+@@ -570,6 +581,7 @@
+ 		}
+ 	}
+ }
++#endif /* !CONFIG_LX_WIDE */
+ 
+ static void con_scroll(struct vc_data *vc, unsigned int top,
+ 		       unsigned int bottom, enum con_scroll dir,
+@@ -583,10 +595,15 @@
+ 	if (bottom > vc->vc_rows || top >= bottom || nr < 1)
+ 		return;
+ 
+-	vc_uniscr_scroll(vc, top, bottom, dir, nr);
++	if (!IS_ENABLED(CONFIG_LX_WIDE))
++		vc_uniscr_scroll(vc, top, bottom, dir, nr);
+ 	if (con_is_visible(vc) &&
+ 			vc->vc_sw->con_scroll(vc, top, bottom, dir, nr))
+ 		return;
++	if (IS_ENABLED(CONFIG_LX_WIDE)) {
++		vc_uniscr_scroll(vc, top, bottom, dir, nr);
++		return;
++	}
+ 
+ 	src = clear = (u16 *)(vc->vc_origin + vc->vc_size_row * top);
+ 	dst = (u16 *)(vc->vc_origin + vc->vc_size_row * (top + nr));
+@@ -1527,7 +1544,8 @@
+ 		start = (unsigned short *)vc->vc_origin;
+ 		break;
+ 	case CSI_J_FULL:
+-		flush_scrollback(vc);
++		if (!IS_ENABLED(CONFIG_LX_WIDE))
++			flush_scrollback(vc);
+ 		fallthrough;
+ 	case CSI_J_VISIBLE:
+ 		vc_uniscr_clear_lines(vc, 0, vc->vc_rows);
+@@ -1893,7 +1911,11 @@
+ 
+ 	if (vc->vc_saved_screen != NULL)
+ 		return; /* Already inside an alt-screen */
++#ifdef CONFIG_LX_WIDE
++	vc->vc_saved_screen = kmemdup(lx_row(vc, 0), 2 * size, GFP_KERNEL);
++#else
+ 	vc->vc_saved_screen = kmemdup((u16 *)vc->vc_origin, size, GFP_KERNEL);
++#endif
+ 	if (vc->vc_saved_screen == NULL)
+ 		return;
+ 	vc->vc_saved_uni_lines = vc->vc_uni_lines;
+@@ -1915,6 +1937,10 @@
+ 	if (vc->vc_saved_screen == NULL)
+ 		return; /* Not inside an alt-screen */
+ 	for (unsigned int r = 0; r < rows; r++) {
++#ifdef CONFIG_LX_WIDE
++		memcpy(lx_row(vc, r), (u32 *)vc->vc_saved_screen + r * vc->vc_saved_cols, 4 * cols);
++		continue;
++#endif
+ 		src = vc->vc_saved_screen + r * vc->vc_saved_cols;
+ 		dest = ((u16 *)vc->vc_origin) + r * vc->vc_cols;
+ 		memcpy(dest, src, 2 * cols);
+@@ -2689,6 +2715,9 @@
+ 			break;
+ 		case '0' ... '9':
+ 			vc->vc_state = ESosc;
++#ifdef CONFIG_LX_WIDE
++			lx_port_put(0, &c, 1);
++#endif
+ 			return;
+ 		}
+ 		vc->vc_state = ESnormal;
+@@ -3137,9 +3166,21 @@
+ 		if (!width)
+ 			goto out;
+ 	}
++#ifdef CONFIG_LX_WIDE
++	/* Both halves of a character stay on one row. Glyphs are not our business. */
++	if (width == 2 && vc->state.x == vc->vc_cols - 1) {
++		vc->vc_need_wrap = vc->vc_decawm;
++		if (!vc->vc_decawm) {
++			width = 1;
++			c = ' ';
++		}
++	}
++	tc = ' ';
++#endif
+ 
+ 	/* Now try to find out how to display it */
+-	tc = vc_get_glyph(vc, tc);
++	if (!IS_ENABLED(CONFIG_LX_WIDE))
++		tc = vc_get_glyph(vc, tc);
+ 	if (tc == -1)
+ 		return -1; /* nothing to display */
+ 	if (tc < 0) {
+@@ -3152,7 +3193,7 @@
+ 		con_flush(vc, draw);
+ 	}
+ 
+-	next_c = c;
++	next_c = c | (width == 2 ? LX_LEFT : 0);
+ 	while (1) {
+ 		if (vc->vc_need_wrap || vc->vc_decim)
+ 			con_flush(vc, draw);
+@@ -3169,7 +3210,8 @@
+ 			      (tc &  0xff);
+ 		tc |= (vc_attr << 8) & ~himask;
+ 
+-		scr_writew(tc, (u16 *)vc->vc_pos);
++		if (!IS_ENABLED(CONFIG_LX_WIDE))
++			scr_writew(tc, (u16 *)vc->vc_pos);
+ 
+ 		if (con_should_update(vc) && draw->x < 0) {
+ 			draw->x = vc->state.x;
+@@ -3187,7 +3229,7 @@
+ 			break;
+ 
+ 		/* A space is printed in the second column */
+-		tc = conv_uni_to_pc(vc, ' ');
++		tc = IS_ENABLED(CONFIG_LX_WIDE) ? ' ' : conv_uni_to_pc(vc, ' ');
+ 		if (tc < 0)
+ 			tc = ' ';
+ 		/*
+@@ -3207,7 +3249,118 @@
+ }
+ 
+ /* acquires console_lock */
+-static int do_con_write(struct tty_struct *tty, const u8 *buf, int count)
++#ifdef CONFIG_LX_CON_PLAIN
++/*
++ * A run of printable ASCII in the normal state, short of the last column,
++ * needs nothing but its cells. The console driver draws from those.
++ */
++static int lx_plain(struct vc_data *vc, const u8 *buf, int count)
++{
++	u16 *cell = (u16 *)vc->vc_pos, attr = vc->vc_attr << 8;
++	int n = 0;
++
++	if (vc->vc_state != ESnormal || !vc->vc_utf || vc->vc_utf_count || vc->vc_need_wrap || vc->vc_decim ||
++	    vc->vc_disp_ctrl || vc->vc_hi_font_mask || vc->vc_uni_lines)
++		return 0;
++	count = min_t(int, count, vc->vc_cols - 1 - vc->state.x);
++	for (; n < count && buf[n] - 0x20u < 0x5fu; n++)
++		cell[n] = attr | buf[n];
++	vc->state.x += n;
++	vc->vc_pos += 2 * n;
++	return n;
++}
++#elif defined(CONFIG_LX_WIDE)
++/*
++ * Printable text in the normal state goes straight into the cells: ASCII, kana,
++ * CJK ideographs, Hangul, full-width forms, accented Latin letters and box
++ * lines. Returns at the first byte that needs the terminal's own path. The text
++ * of an OSC string is passed on here.
++ */
++static int lx_plain(struct vc_data *vc, const u8 *buf, int count)
++{
++	u32 *cell, high = (u32)vc->vc_attr << 24 ^ LX_BLANK;
++	unsigned int x = vc->state.x, last = vc->vc_cols - 1;
++	int n = 0;
++
++	if (vc->vc_state != ESnormal) {
++		if (vc->vc_state != ESosc)
++			return 0;
++		while (n < count && buf[n] >= 0x20)
++			n++;
++		if (n)
++			lx_port_put(0, buf, n);
++		if (n < count && (buf[n] == ASCII_BELL || buf[n] == ASCII_ESCAPE))
++			lx_osc_end(vc);
++		return n;
++	}
++	if (!vc->vc_utf || vc->vc_utf_count || vc->vc_decim || vc->vc_disp_ctrl || vc->vc_hi_font_mask || !lx_on(vc))
++		return 0;
++	cell = lx_at(vc, vc->vc_pos);
++	while (n < count) {
++		u32 c = buf[n], wide = 0;
++
++		unsigned int bytes = 1;
++
++		if (c >= 0xe2 && c <= 0xef && n + 2 < count && (buf[n + 1] & 0xc0) == 0x80 && (buf[n + 2] & 0xc0) == 0x80) {
++			c = (c & 15) << 12 | (buf[n + 1] & 63) << 6 | (buf[n + 2] & 63);
++			wide = in_range(c, 0x3041, 0x56) || in_range(c, 0x309b, 0x65) || in_range(c, 0x4e00, 0x5200) ||
++			       in_range(c, 0x3001, 0x29) || in_range(c, 0xac00, 0x2ba4) || in_range(c, 0xff01, 0x60);
++			if (!wide && !in_range(c, 0x2500, 0xa0))
++				break;
++			bytes = 3;
++		} else if (c >= 0xc3 && c <= 0xcb && n + 1 < count && (buf[n + 1] & 0xc0) == 0x80) {
++			c = (c & 31) << 6 | (buf[n + 1] & 63);
++			bytes = 2;
++		} else if (c - 0x20u >= 0x5fu)
++			break;
++		if (vc->vc_need_wrap || (x + wide > last && vc->vc_decawm)) {
++			vc->state.x = x;
++			cr(vc);
++			lf(vc);
++			x = 0;
++			cell = lx_at(vc, vc->vc_pos);
++		} else if (x + wide > last)
++			break;
++		if ((*cell ^ LX_BLANK) & (LX_LEFT | LX_PAD))
++			lx_part(cell);
++		if (wide) {
++			if ((cell[1] ^ LX_BLANK) & LX_LEFT)
++				lx_part(cell + 1);
++			cell[0] = (c | LX_LEFT) ^ high;
++			cell[1] = (0x200b | LX_PAD) ^ high;
++			n += bytes;
++		} else {
++			*cell = c ^ high;
++			n += bytes;
++			/* The common case, a run of ASCII over blank or narrow cells. */
++			while (x < last && n < count && (c = buf[n]) - 0x20u < 0x5fu &&
++			       !((cell[1] ^ LX_BLANK) & (LX_LEFT | LX_PAD))) {
++				x++;
++				*++cell = c ^ high;
++				n++;
++			}
++		}
++		x += wide;
++		cell += wide;
++		if (x == last)
++			vc->vc_need_wrap = vc->vc_decawm;
++		else {
++			x++;
++			cell++;
++		}
++		vc->state.x = x;
++		vc->vc_pos = LX_INDEX + (cell - LX_CELLS) * 2;
++	}
++	return n;
++}
++#else
++static int lx_plain(struct vc_data *vc, const u8 *buf, int count)
++{
++	return 0;
++}
++#endif
++
++static int do_con_write_as(struct tty_struct *tty, const u8 *buf, int count, bool cooked)
+ {
+ 	struct vc_draw_region draw = {
+ 		.x = -1,
+@@ -3233,14 +3386,33 @@
+ 	/* undraw cursor first */
+ 	if (con_is_fg(vc))
+ 		hide_cursor(vc);
++#ifdef CONFIG_LX_WIDE
++	if (unlikely(lx_tap))
++		lx_tap_out(buf, count, cooked);
++#endif
+ 
+ 	param.vc = vc;
+ 
+ 	while (!tty->flow.stopped && count) {
+-		u8 orig = *buf;
++		u8 orig;
++		int plain = lx_plain(vc, buf, count);
++
++		buf += plain;
++		n += plain;
++		count -= plain;
++		if (!count)
++			break;
++		orig = *buf;
+ 		buf++;
+ 		n++;
+ 		count--;
++		/* What the tty layer would have made of a new line. */
++		if (cooked && orig == ASCII_LINEFEED) {
++			con_flush(vc, &draw);
++			cr(vc);
++			do_con_trol(tty, vc, orig);
++			continue;
++		}
+ rescan_last_byte:
+ 		c = orig;
+ 		rescan = false;
+@@ -3273,6 +3445,28 @@
+ 	return n;
+ }
+ 
++static int do_con_write(struct tty_struct *tty, const u8 *buf, int count)
++{
++	return do_con_write_as(tty, buf, count, false);
++}
++
++#ifdef CONFIG_LX_WIDE
++/*
++ * Called by n_tty for output that only wants \n turned into \r\n. The whole
++ * buffer is written at once, and the column is known better here.
++ */
++bool lx_con_cooked(struct tty_struct *tty, const u8 *buf, int count, ssize_t *done, unsigned int *column)
++{
++	struct vc_data *vc = tty->driver_data;
++
++	if (tty->driver != console_driver || tty->termios.c_oflag != (OPOST | ONLCR) || in_interrupt())
++		return false;
++	*done = do_con_write_as(tty, buf, count, true);
++	*column = vc->state.x;
++	return true;
++}
++#endif
++
+ /*
+  * This is the console switching callback.
+  *
+@@ -3339,7 +3533,9 @@
+ 	return 0;
+ }
+ 
++#ifndef CONFIG_LX_WIDE
+ struct tty_driver *console_driver;
++#endif
+ 
+ #ifdef CONFIG_VT_CONSOLE
+ 
+@@ -3843,11 +4039,21 @@
+ }
+ console_initcall(con_init);
+ 
++#ifdef CONFIG_LX_WIDE
++static void lx_set_termios(struct tty_struct *tty, const struct ktermios *old)
++{
++	lx_termios(tty);
++}
++#endif
++
+ static const struct tty_operations con_ops = {
+ 	.install = con_install,
+ 	.open = con_open,
+ 	.close = con_close,
+ 	.write = con_write,
++#ifdef CONFIG_LX_WIDE
++	.set_termios = lx_set_termios,
++#endif
+ 	.write_room = con_write_room,
+ 	.put_char = con_put_char,
+ 	.flush_chars = con_flush_chars,
+@@ -5018,6 +5224,9 @@
+ 
+ u32 screen_glyph_unicode(const struct vc_data *vc, int n)
+ {
++#ifdef CONFIG_LX_WIDE
++	return (lx_row(vc, 0)[n] ^ LX_BLANK) & LX_POINT;
++#endif
+ 	u32 **uni_lines = vc->vc_uni_lines;
+ 
+ 	if (uni_lines)
+--- a/include/linux/random.h
++++ b/include/linux/random.h
+@@ -27,7 +27,7 @@
+ #endif
+ }
+ 
+-#if IS_ENABLED(CONFIG_VMGENID)
++#if IS_ENABLED(CONFIG_VMGENID) || IS_ENABLED(CONFIG_LX_TERM)
+ void add_vmfork_randomness(const void *unique_vm_id, size_t len);
+ int register_random_vmfork_notifier(struct notifier_block *nb);
+ int unregister_random_vmfork_notifier(struct notifier_block *nb);
+--- a/include/linux/tty.h
++++ b/include/linux/tty.h
+@@ -217,6 +217,7 @@
+ 	struct {
+ 		struct pid *pgrp;
+ 		struct pid *session;
++		struct pid *shell;	/* CONFIG_LX_TERM: who put pgrp there, and waits for it */
+ 		spinlock_t lock;
+ 		unsigned char pktstatus;
+ 		bool packet;
+--- a/include/linux/tty_buffer.h
++++ b/include/linux/tty_buffer.h
+@@ -40,6 +40,7 @@
+ 	struct tty_buffer sentinel;
+ 	struct llist_head free;		/* Free queue head */
+ 	atomic_t	   mem_used;    /* In-use buffers excluding free list */
++	bool		   direct;	/* CONFIG_LX_TERM: the reader flushes */
+ 	int		   mem_limit;
+ 	struct tty_buffer *tail;	/* Active buffer */
+ };
+--- a/include/linux/tty_flip.h
++++ b/include/linux/tty_flip.h
+@@ -62,6 +62,11 @@
+  *
+  * Queue a single byte @ch to the tty buffering, with an optional flag.
+  */
++/* CONFIG_LX_TERM */
++extern unsigned int lx_reads;
++void lx_flip_push(struct tty_port *port, struct tty_struct *tty);
++bool lx_term_cooked(struct tty_struct *tty, const u8 *p, int n, unsigned int *column);
++
+ static inline size_t tty_insert_flip_char(struct tty_port *port, u8 ch, u8 flag)
+ {
+ 	struct tty_buffer *tb = port->buf.tail;
+--- a/mm/memory.c
++++ b/mm/memory.c
+@@ -5680,7 +5680,7 @@
+ }
+ 
+ static unsigned long fault_around_pages __read_mostly =
+-	65536 >> PAGE_SHIFT;
++	CONFIG_LX_FAULT_AROUND >> PAGE_SHIFT;
+ 
+ #ifdef CONFIG_DEBUG_FS
+ static int fault_around_bytes_get(void *data, u64 *val)

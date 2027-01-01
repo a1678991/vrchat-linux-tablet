@@ -1,0 +1,896 @@
+--- a/editors/vi.c
++++ b/editors/vi.c
+@@ -217,7 +217,7 @@
+ 
+ // 0x9b is Meta-ESC
+ #if ENABLE_FEATURE_VI_8BIT
+-# define Isprint(c) ((unsigned char)(c) >= ' ' && (c) != 0x7f && (unsigned char)(c) != 0x9b)
++# define Isprint(c) ((unsigned char)(c) >= ' ' && (c) != 0x7f)
+ #else
+ # define Isprint(c) ((unsigned char)(c) >= ' ' && (unsigned char)(c) < 0x7f)
+ #endif
+@@ -358,7 +358,7 @@
+ 	char *alt_filename;
+ #endif
+ 	char *screenbegin;       // index into text[], of top line on the screen
+-	char *screen;            // pointer to the virtual screen buffer
++	uint32_t *screen;        // pointer to the virtual screen buffer, see char_cell()
+ 	int screensize;          //            and its size
+ 	int tabstop;
+ 	int last_search_char;    // last char searched for (int because of Unicode)
+@@ -424,7 +424,7 @@
+ #endif
+ 	char get_input_line__buf[MAX_INPUT_LEN]; // former static
+ 
+-	char scr_out_buf[MAX_SCR_COLS + MAX_TABSTOP * 2];
++	uint32_t scr_out_buf[MAX_SCR_COLS + MAX_TABSTOP * 2];
+ 
+ #if ENABLE_FEATURE_VI_UNDO
+ // undo_push() operations
+@@ -686,6 +686,79 @@
+ 	write1(ESC_NORM_TEXT);
+ }
+ 
++//----- UTF-8 ---------------------------------------------------
++// text[] stays a row of bytes. A character is its first byte and the tail bytes
++// after it, and outside insert mode dot is always on a first byte. What is not
++// UTF-8 counts as characters of one byte.
++#include "unicode.h"
++
++static int char_len(const char *p, unsigned *point)
++{
++	static const uint16_t least[] = { 0x80, 0x800 };
++	unsigned char c = *p;
++	unsigned u;
++	int i, n;
++
++	*point = c;
++	if (c < 0xc2 || c > 0xf4)
++		return 1;
++	n = c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
++	u = c & (0x7f >> n);
++	for (i = 1; i < n; i++) { // the text ends with a newline, which stops this
++		if ((p[i] & 0xc0) != 0x80)
++			return 1;
++		u = u << 6 | (p[i] & 0x3f);
++	}
++	if (u < (n == 4 ? 0x10000 : least[n - 2]) || u - 0xd800 < 0x800 || u > 0x10ffff)
++		return 1;
++	*point = u;
++	return n;
++}
++static char *char_start(char *p) // of the character that has a byte at p
++{
++	char *q = p;
++	unsigned u;
++
++	if ((*p & 0xc0) != 0x80)
++		return p;
++	while (q > text && q > p - 3 && (*q & 0xc0) == 0x80)
++		q--;
++	return q + char_len(q, &u) > p ? q : p;
++}
++static char *char_end(char *p) // its last byte
++{
++	unsigned u;
++
++	p = char_start(p);
++	return p + char_len(p, &u) - 1;
++}
++static int char_count(char *p, char *q) // characters from p up to q
++{
++	int n;
++
++	for (n = 0; p < q; n++)
++		p = char_end(p) + 1;
++	return n;
++}
++// The bytes of a character in one number, as the screen buffer holds it. A dot
++// for what the terminal cannot show alone. *width: how many columns it takes.
++static uint32_t char_cell(const char *p, int *len, int *width)
++{
++	uint32_t cell = 0;
++	unsigned u;
++	int i;
++
++	*len = char_len(p, &u);
++	*width = *len > 1 ? wcwidth(u) : 0;
++	if (*width < 1) {
++		*width = 1;
++		return '.';
++	}
++	for (i = *len; --i >= 0;)
++		cell = cell << 8 | (unsigned char)p[i];
++	return cell;
++}
++
+ //----- Text Movement Routines ---------------------------------
+ static char *begin_line(char *p) // return pointer to first char cur line
+ {
+@@ -790,8 +863,18 @@
+ 	return col - ((col % tabstop) ?: tabstop);
+ }
+ 
+-static int next_column(char c, int co)
++static int next_column(char *p, int co)
+ {
++	char c = *p;
++
++	if (c & 0x80) {
++		int len, width;
++
++		if (char_start(p) != p)
++			return co; // the first byte took all columns
++		char_cell(p, &len, &width);
++		return co + width;
++	}
+ 	if (c == '\t')
+ 		co = next_tabstop(co);
+ 	else if ((unsigned char)c < ' ' || c == 0x7f)
+@@ -801,27 +884,30 @@
+ 
+ static int get_column(char *p)
+ {
+-	const char *r;
++	char *r;
+ 	int co = 0;
+ 
+ 	for (r = begin_line(p); r < p; r++)
+-		co = next_column(*r, co);
++		co = next_column(r, co);
+ 	return co;
+ }
+ 
+ //----- Erase the Screen[] memory ------------------------------
+ static void screen_erase(void)
+ {
+-	memset(screen, ' ', screensize);	// clear new screen
++	int i;
++
++	for (i = 0; i < screensize; i++) // clear new screen
++		screen[i] = ' ';
+ }
+ 
+ static void new_screen(int ro, int co)
+ {
+-	char *s;
++	uint32_t *s;
+ 
+ 	free(screen);
+ 	screensize = ro * co + 8;
+-	s = screen = xmalloc(screensize);
++	s = screen = xmalloc(screensize * sizeof(*screen));
+ 	// initialize the new screen. assume this will be a empty file.
+ 	screen_erase();
+ 	// non-existent text[] lines start with a tilde (~).
+@@ -841,7 +927,7 @@
+ {
+ 	char *beg_cur;	// begin and end of "d" line
+ 	char *tp;
+-	int cnt, ro, co;
++	int cnt, ro, co, len, wide = 1;
+ 
+ 	beg_cur = begin_line(d);	// first char of cur line
+ 
+@@ -888,7 +974,11 @@
+ 	do { // drive "co" to correct column
+ 		if (*tp == '\n') //vda || *tp == '\0')
+ 			break;
+-		co = next_column(*tp, co) - 1;
++		if (tp == d && (*d & 0x80)) { // the cursor stands at its left edge
++			char_cell(d, &len, &wide);
++			break;
++		}
++		co = next_column(tp, co) - 1;
+ 		// inserting text before a tab, don't include its position
+ 		if (cmd_mode && tp == d - 1 && *d == '\t') {
+ 			co++;
+@@ -912,8 +1002,8 @@
+ 	if (co < 0 + offset) {
+ 		offset = co;
+ 	}
+-	if (co >= columns + offset) {
+-		offset = co - columns + 1;
++	if (co + wide > columns + offset) {
++		offset = co + wide - columns;
+ 	}
+ 	// if the first char of the line is a tab, and "dot" is sitting on it
+ 	//  force offset to 0.
+@@ -927,25 +1017,31 @@
+ }
+ 
+ //----- Format a text[] line into a buffer ---------------------
+-static char* format_line(char *src /*, int li*/)
++static uint32_t* format_line(char *src /*, int li*/)
+ {
+-	unsigned char c;
++	uint32_t c;
+ 	int co;
+ 	int ofs = offset;
+-	char *dest = scr_out_buf; // [MAX_SCR_COLS + MAX_TABSTOP * 2]
++	uint32_t *dest = scr_out_buf; // [MAX_SCR_COLS + MAX_TABSTOP * 2]
+ 
+ 	c = '~'; // char in col 0 in non-existent lines is '~'
+ 	co = 0;
+ 	while (co < columns + tabstop) {
+ 		// have we gone past the end?
+ 		if (src < end) {
+-			c = *src++;
++			c = (unsigned char)*src++;
+ 			if (c == '\n')
+ 				break;
+-			if ((c & 0x80) && !Isprint(c)) {
+-				c = '.';
+-			}
+-			if (c < ' ' || c == 0x7f) {
++			if (c & 0x80) {
++				int len, width;
++
++				c = char_cell(src - 1, &len, &width);
++				src += len - 1;
++				if (width == 2) {
++					dest[co++] = c;
++					c = 0; // the right half
++				}
++			} else if (c < ' ' || c == 0x7f) {
+ 				if (c == '\t') {
+ 					c = ' ';
+ 					//      co %    8     !=     7
+@@ -965,7 +1061,7 @@
+ 		// discard scrolled-off-to-the-left portion,
+ 		// in tabstop-sized pieces
+ 		if (ofs >= tabstop && co >= tabstop) {
+-			memmove(dest, dest + tabstop, co);
++			memmove(dest, dest + tabstop, co * sizeof(*dest));
+ 			co -= tabstop;
+ 			ofs -= tabstop;
+ 		}
+@@ -978,12 +1074,33 @@
+ 	// discard last scrolled off part
+ 	co -= ofs;
+ 	dest += ofs;
++	// an edge of the screen may go through a character
++	if (!dest[0] && co > 0)
++		dest[0] = ' ';
++	if (co > columns && !dest[columns])
++		dest[columns - 1] = ' ';
+ 	// fill the rest with spaces
+-	if (co < columns)
+-		memset(&dest[co], ' ', columns - co);
++	for (; co < columns; co++)
++		dest[co] = ' ';
+ 	return dest;
+ }
+ 
++static void write_cells(const uint32_t *s, int n)
++{
++	char buf[256], *p = buf;
++
++	for (; n > 0; n--) {
++		uint32_t c = *s++;
++
++		for (; c; c >>= 8)
++			*p++ = c;
++		if (n == 1 || p > buf + sizeof(buf) - 4) {
++			fwrite(buf, p - buf, 1, stdout);
++			p = buf;
++		}
++	}
++}
++
+ //----- Refresh the changed screen lines -----------------------
+ // Copy the source line from text[] into the buffer and note
+ // if the current screenline is different from the new buffer.
+@@ -994,7 +1111,8 @@
+ #define old_offset refresh__old_offset
+ 
+ 	int li, changed;
+-	char *tp, *sp;		// pointer into text[] and screen[]
++	char *tp;		// pointer into text[]
++	uint32_t *sp;		// and into screen[]
+ 
+ 	if (ENABLE_FEATURE_VI_WIN_RESIZE IF_FEATURE_VI_ASK_TERMINAL(&& !G.get_rowcol_error) ) {
+ 		unsigned c = columns, r = rows;
+@@ -1015,7 +1133,7 @@
+ 	// compare text[] to screen[] and mark screen[] lines that need updating
+ 	for (li = 0; li < rows - 1; li++) {
+ 		int cs, ce;				// column start & end
+-		char *out_buf;
++		uint32_t *out_buf;
+ 		// format current text line
+ 		out_buf = format_line(tp /*, li*/);
+ 
+@@ -1066,18 +1184,15 @@
+ 		// is there a change between virtual screen and out_buf
+ 		if (changed) {
+ 			// copy changed part of buffer to virtual screen
+-			memcpy(sp+cs, out_buf+cs, ce-cs+1);
++			memcpy(sp+cs, out_buf+cs, (ce-cs+1) * sizeof(*sp));
+ 			place_cursor(li, cs);
+ 			// write line out to terminal
+-			fwrite(&sp[cs], ce - cs + 1, 1, stdout);
++			write_cells(&sp[cs], ce - cs + 1);
+ 		}
+ 	}
+ 
+ 	place_cursor(crow, ccol);
+ 
+-	if (!keep_index)
+-		cindex = ccol + offset;
+-
+ 	old_offset = offset;
+ #undef old_offset
+ }
+@@ -1182,6 +1297,18 @@
+ # define get_one_char() readit()
+ #endif
+ 
++// All bytes of one character, and a zero
++static int get_char(char *seq)
++{
++	int c = get_one_char(), i = 0, n = c < 0xc2 || c > 0xf4 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
++
++	seq[i++] = c;
++	while (i < n)
++		seq[i++] = get_one_char();
++	seq[i] = '\0';
++	return c;
++}
++
+ // Get type of thing to operate on and adjust count
+ static int get_motion_char(void)
+ {
+@@ -1224,7 +1351,9 @@
+ 			break;		// this is end of input
+ 		if (isbackspace(c)) {
+ 			// user wants to erase prev char
+-			buf[--i] = '\0';
++			while (--i > 0 && (buf[i] & 0xc0) == 0x80)
++				continue;
++			buf[i] = '\0';
+ 			go_bottom_and_clear_to_eol();
+ 			if (i <= 0) // user backs up before b-o-l, exit
+ 				break;
+@@ -1812,14 +1941,14 @@
+ {
+ 	undo_queue_commit();
+ 	if (dot > text && dot[-1] != '\n')
+-		dot--;
++		dot = char_start(dot - 1);
+ }
+ 
+ static void dot_right(void)
+ {
+ 	undo_queue_commit();
+ 	if (dot < end - 1 && *dot != '\n')
+-		dot++;
++		dot = char_end(dot) + 1;
+ }
+ 
+ static void dot_begin(void)
+@@ -1843,7 +1972,7 @@
+ 	do {
+ 		if (*p == '\n') //vda || *p == '\0')
+ 			break;
+-		co = next_column(*p, co);
++		co = next_column(p, co);
+ 	} while (co <= l && p++ < end);
+ 	return p;
+ }
+@@ -1871,9 +2000,14 @@
+ {
+ 	char *q = dot;
+ 	int dir = islower(cmd) ? FORWARD : BACK;
++	unsigned u;
+ 
+ 	if (last_search_char == 0)
+ 		return;
++	if (*q == '\n') { // an empty line: do not search the next one
++		indicate_error();
++		return;
++	}
+ 
+ 	do {
+ 		do {
+@@ -1882,7 +2016,7 @@
+ 				indicate_error();
+ 				return;
+ 			}
+-		} while (*q != last_search_char);
++		} while (char_start(q) != q || char_len(q, &u) == 0 || u != (unsigned)last_search_char);
+ 	} while (--cmdcnt > 0);
+ 
+ 	dot = q;
+@@ -1968,8 +2102,17 @@
+ 		start = stop;
+ 		stop = p;
+ 	}
+-	if (buftype == PARTIAL && *start == '\n')
++	if (buftype == PARTIAL && *start == '\n') {
++#if ENABLE_FEATURE_VI_YANKMARK
++		// A yank of nothing empties the register, or p brings back older text
++		if (yf == YANKONLY) {
++			free(reg[YDreg]);
++			reg[YDreg] = xstrdup("");
++			regtype[YDreg] = buftype;
++		}
++#endif
+ 		return start;
++	}
+ 	p = start;
+ #if ENABLE_FEATURE_VI_YANKMARK
+ 	text_yank(start, stop, YDreg, buftype);
+@@ -2143,7 +2286,7 @@
+ 		end_cmd_q();	// stop adding to q
+ 		last_status_cksum = 0;	// force status update
+ 		if ((dot > text) && (p[-1] != '\n')) {
+-			p--;
++			p = char_start(p - 1);
+ 		}
+ #if ENABLE_FEATURE_VI_SETOPTS
+ 		if (autoindent) {
+@@ -2190,14 +2333,17 @@
+ 		if (cmd_mode == 2) {
+ 			// special treatment for backspace in Replace mode
+ 			if (p > rstart) {
+-				p--;
++				p = char_start(p - 1);
+ #if ENABLE_FEATURE_VI_UNDO
+ 				undo_pop();
+ #endif
+ 			}
+ 		} else if (p > text) {
+-			p--;
+-			p = text_hole_delete(p, p, ALLOW_UNDO_QUEUED);	// shrink buffer 1 char
++			char *first = char_start(p - 1);
++			do {
++				p--;
++				p = text_hole_delete(p, p, ALLOW_UNDO_QUEUED);	// shrink buffer 1 char
++			} while (p > first);
+ 		}
+ 	} else {
+ 		// insert a char into text[]
+@@ -3454,6 +3600,9 @@
+ //    TAB NEWLINE VT FF RETURN SPACE
+ // DO NOT COUNT NEWLINE AS WHITESPACE
+ 
++// Characters beyond ASCII make words of their own with letters and digits.
++#define isword(c) (isalnum(c) || (c) == '_' || ((c) & 0x80))
++
+ static int st_test(char *p, int type, int dir, char *tested)
+ {
+ 	char c, c0, ci;
+@@ -3482,7 +3631,7 @@
+ 	}
+ 	if (type == S_END_ALNUM) {
+ 		c = ci;
+-		test = (isalnum(c) || c == '_');
++		test = isword(c);
+ 	}
+ 	*tested = c;
+ 	return test;
+@@ -3552,6 +3701,7 @@
+ static int at_eof(const char *s)
+ {
+ 	// does 's' point to end of file, even with no terminating newline?
++	s = char_end((char *)s);
+ 	return ((s == end - 2 && s[1] == '\n') || s == end - 1);
+ }
+ 
+@@ -3590,7 +3740,8 @@
+ 		// marked as MULTI and  "{}" are handled below.
+ 		buftype = strchr("nN/?", c) ? MULTI : PARTIAL;
+ 		do_cmd(c);		// execute movement cmd
+-		if (p == dot)	// no movement is an error
++		// no movement is an error, but $ and t may stay and mean this character
++		if (p == dot && (cmd_error || (c != '$' && c != 't')))
+ 			buftype = -1;
+ 	} else if (strchr("wW", c)) {
+ 		buftype = MULTI;
+@@ -3622,7 +3773,7 @@
+ 		do_cmd(c);		// execute movement cmd
+ 		// exclude last char unless range isn't what we expected
+ 		// this indicates we've hit EOL
+-		if (tmpcnt == dot - p)
++		if (tmpcnt == char_count(p, dot))
+ 			dot--;
+ 	}
+ 
+@@ -3655,7 +3806,7 @@
+ 	}
+ 
+ 	*start = p;
+-	*stop = q;
++	*stop = char_end(q); // the whole last character
+ 	return buftype;
+ }
+ 
+@@ -3699,6 +3850,10 @@
+ //	cnt = yf = 0; // quiet the compiler
+ //	p = q = save_dot = buf; // quiet the compiler
+ 	memset(buf, '\0', sizeof(buf));
++	// The column up and down go back to. Not taken from the screen: when keys
++	// come faster than it is drawn, the cursor there is an old one.
++	if (!keep_index && (c == 'j' || c == 'k' || c == 10 || c == KEYCODE_UP || c == KEYCODE_DOWN))
++		cindex = *dot == '\t' ? next_column(dot, get_column(dot)) - 1 : get_column(dot);
+ 	keep_index = FALSE;
+ 	cmd_error = FALSE;
+ 
+@@ -3723,14 +3878,16 @@
+ 		if (c == KEYCODE_INSERT)
+ 			goto dc_i;
+ 		// we are 'R'eplacing the current *dot with new char
+-		if (*dot == '\n') {
++		// (a tail byte still belongs to the last character)
++		if (*dot == '\n' && (c & ~0x3f) != 0x80) {
+ 			// don't Replace past E-o-l
+ 			cmd_mode = 1;	// convert to insert
+ 			undo_queue_commit();
+ 		} else {
+ 			if (1 <= c || Isprint(c)) {
+-				if (c != 27 && !isbackspace(c))
+-					dot = yank_delete(dot, dot, PARTIAL, YANKDEL, ALLOW_UNDO);
++				// a tail byte belongs to the character that has already made room
++				if (c != 27 && !isbackspace(c) && (c & ~0x3f) != 0x80)
++					dot = text_hole_delete(dot, char_end(dot), ALLOW_UNDO);
+ 				dot = char_insert(dot, c, ALLOW_UNDO_CHAIN);
+ 			}
+ 			goto dc1;
+@@ -3919,6 +4076,8 @@
+ 			status_line_bold("Nothing in register %c", what_reg());
+ 			break;
+ 		}
++		if (!*p) // a yank of nothing: not even the cursor moves
++			break;
+ 		cnt = 0;
+ 		i = cmdcnt ?: 1;
+ 		// are we putting whole lines or strings
+@@ -3949,7 +4108,8 @@
+ # endif
+ 		} while (--cmdcnt > 0);
+ 		dot += cnt;
+-		dot_skip_over_ws();
++		if (regtype[YDreg] == WHOLE)
++			dot_skip_over_ws();
+ # if ENABLE_FEATURE_VI_YANKMARK && ENABLE_FEATURE_VI_VERBOSE_STATUS
+ 		yank_status("Put", p, i);
+ # endif
+@@ -4005,7 +4165,14 @@
+ 	case 'F':			// F- backward to a user specified char
+ 	case 't':			// t- move to char prior to next x
+ 	case 'T':			// T- move to char after previous x
+-		last_search_char = get_one_char();	// get the search char
++		{
++			char seq[5];
++			unsigned u;
++
++			get_char(seq);	// get the search char
++			char_len(seq, &u);
++			last_search_char = u;
++		}
+ 		last_search_cmd = c;
+ 		// fall through
+ 	case ';':			// ;- look at rest of line for last search char
+@@ -4159,7 +4326,7 @@
+ 		//**** fall through to ... 'a'
+ 	case 'a':			// a- append after current char
+ 		if (*dot != '\n')
+-			dot++;
++			dot = char_end(dot) + 1;
+ 		goto dc_i;
+ 		break;
+ 	case 'B':			// B- back a blank-delimited Word
+@@ -4169,6 +4336,8 @@
+ 		if (c == 'B')
+ 			dir = BACK;
+ 		do {
++			if (c == 'E')
++				dot = char_end(dot);
+ 			if (c == 'W' || isspace(dot[dir])) {
+ 				dot = skip_thing(dot, 1, dir, S_TO_WS);
+ 				dot = skip_thing(dot, 2, dir, S_OVER_WS);
+@@ -4301,7 +4470,7 @@
+ 		break;
+ 	case KEYCODE_DELETE:
+ 		if (dot < end - 1)
+-			dot = yank_delete(dot, dot, PARTIAL, YANKDEL, ALLOW_UNDO);
++			dot = yank_delete(dot, char_end(dot), PARTIAL, YANKDEL, ALLOW_UNDO);
+ 		break;
+ 	case 'X':			// X- delete char before dot
+ 	case 'x':			// x- delete the current char
+@@ -4310,10 +4479,10 @@
+ 		if (c == 'X')
+ 			dir = -1;
+ 		do {
+-			if (dot[dir] != '\n') {
++			if (dot + dir >= text && dot[dir] != '\n') {
+ 				if (c == 'X')
+-					dot--;	// delete prev char
+-				dot = yank_delete(dot, dot, PARTIAL, YANKDEL, allow_undo);	// delete char
++					dot = char_start(dot - 1);	// delete prev char
++				dot = yank_delete(dot, char_end(dot), PARTIAL, YANKDEL, allow_undo);	// delete char
+ #if ENABLE_FEATURE_VI_UNDO
+ 				allow_undo = ALLOW_UNDO_CHAIN;
+ #endif
+@@ -4370,13 +4539,15 @@
+ 		if (c == 'b')
+ 			dir = BACK;
+ 		do {
++			if (c == 'e')
++				dot = char_end(dot);
+ 			if ((dot + dir) < text || (dot + dir) > end - 1)
+ 				break;
+ 			dot += dir;
+ 			if (isspace(*dot)) {
+ 				dot = skip_thing(dot, (c == 'e') ? 2 : 1, dir, S_OVER_WS);
+ 			}
+-			if (isalnum(*dot) || *dot == '_') {
++			if (isword(*dot)) {
+ 				dot = skip_thing(dot, 1, dir, S_END_ALNUM);
+ 			} else if (ispunct(*dot)) {
+ 				dot = skip_thing(dot, 1, dir, S_END_PUNCT);
+@@ -4466,18 +4637,19 @@
+ 		}
+ 		break;
+ 	case 'r':			// r- replace the current char with user input
+-		c1 = get_one_char();	// get the replacement char
++		c1 = get_char(buf);	// get the replacement char
+ 		if (c1 != 27) {
+-			if (end_line(dot) - dot < (cmdcnt ?: 1)) {
++			if (char_count(dot, end_line(dot)) < (cmdcnt ?: 1)) {
+ 				indicate_error();
+ 				goto dc6;
+ 			}
+ 			do {
+-				dot = text_hole_delete(dot, dot, allow_undo);
++				dot = text_hole_delete(dot, char_end(dot), allow_undo);
+ #if ENABLE_FEATURE_VI_UNDO
+ 				allow_undo = ALLOW_UNDO_CHAIN;
+ #endif
+-				dot = char_insert(dot, c1, allow_undo);
++				for (q = buf; *q; q++)
++					dot = char_insert(dot, *q, allow_undo);
+ 			} while (--cmdcnt > 0);
+ 			dot_left();
+ 		}
+@@ -4485,7 +4657,7 @@
+ 		break;
+ 	case 'w':			// w- forward a word
+ 		do {
+-			if (isalnum(*dot) || *dot == '_') {	// we are on ALNUM
++			if (isword(*dot)) {	// we are on ALNUM
+ 				dot = skip_thing(dot, 1, FORWARD, S_END_ALNUM);
+ 			} else if (ispunct(*dot)) {	// we are on PUNCT
+ 				dot = skip_thing(dot, 1, FORWARD, S_END_PUNCT);
+@@ -4575,6 +4747,8 @@
+ 	// Try to stay off of the Newline
+ 	if (*dot == '\n' && cnt > 0 && cmd_mode == 0)
+ 		dot--;
++	if (cmd_mode == 0)
++		dot = char_start(dot);
+ }
+ 
+ // NB!  the CRASHME code is unmaintained, and doesn't currently build
+--- a/init/halt.c
++++ b/init/halt.c
+@@ -206,6 +206,8 @@
+ 
+ 	/* Perform action. */
+ 	rc = 1;
++	/* Process 1 of this machine is a shell script, which listens to no signal. */
++	flags |= 4;
+ 	if (!(flags & 4)) { /* no -f */
+ //TODO: I tend to think that signalling linuxrc is wrong
+ // pity original author didn't comment on it...
+--- a/libbb/appletlib.c
++++ b/libbb/appletlib.c
+@@ -31,6 +31,7 @@
+ static inline int *get_perrno(void) { return &errno; }
+ 
+ #include "busybox.h"
++#include "zone.h" /* ../../guest of the terminal */
+ 
+ #if !(defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) \
+     || defined(__APPLE__) \
+@@ -975,6 +976,7 @@
+ 	if (ENABLE_FEATURE_SUID)
+ 		check_suid(applet_no);
+ 
++	visitors_zone();
+ 	argc = string_array_len(argv);
+ 	xfunc_error_retval = applet_main[applet_no](argc, argv);
+ 
+--- a/libbb/lineedit.c
++++ b/libbb/lineedit.c
+@@ -443,6 +443,8 @@
+ 
+ 	if (ofs_to_right >= 0) {
+ 		/* we go to the next line */
++		if (ENABLE_UNICODE_WIDE_WCHARS && ofs_to_right > 0)
++			BB_PUTCHAR(' '); /* or the last column shows what was there before */
+ #if HACK_FOR_WRONG_WIDTH
+ 		/* This works better if our idea of term width is wrong
+ 		 * and it is actually wider (often happens on serial lines).
+@@ -518,6 +520,8 @@
+ /* (optimized for slow terminals) */
+ static void input_backward(unsigned num)
+ {
++	unsigned next = 0;
++
+ 	if (num > cursor)
+ 		num = cursor;
+ 	if (num == 0)
+@@ -534,9 +538,13 @@
+ 			adjust_width_and_validate_wc(&num, command_ps[cursor + n]);
+ 		if (num == 0)
+ 			return;
++		if (ENABLE_UNICODE_WIDE_WCHARS && cmdedit_x == num && cmdedit_y)
++			adjust_width_and_validate_wc(&next, command_ps[cursor]);
+ 	}
+ 
+-	if (cmdedit_x >= num) {
++	/* A wide char at the start of a row may be there only because one column was
++	 * left above. Then the cursor belongs into that column: the next char may fit. */
++	if (cmdedit_x >= num && next < 2) {
+ 		cmdedit_x -= num;
+ 		if (num <= 4) {
+ 			/* This is longer by 5 bytes on x86.
+@@ -2541,7 +2549,15 @@
+ 
+ 	/* prepare before init handlers */
+ #if ENABLE_UNICODE_SUPPORT
+-	command_ps = xzalloc(maxsize * sizeof(command_ps[0]));
++	{
++		/* The shell asks for a line after every command, and 16 KB of fresh
++		 * zeros each time cost a third of an empty Enter. */
++		static CHAR_T *kept;
++		if (!kept)
++			kept = xmalloc(MAX_LINELEN * sizeof(kept[0]));
++		command_ps = kept;
++		command_ps[0] = BB_NUL;
++	}
+ #else
+ 	command_ps = command;
+ 	command[0] = '\0';
+@@ -3007,7 +3023,6 @@
+ 	command[0] = '\0';
+ 	if (command_len > 0)
+ 		command_len = save_string(command, maxsize - 1);
+-	free(command_ps);
+ #endif
+ 
+ 	if (command_len > 0) {
+--- a/libbb/read_key.c
++++ b/libbb/read_key.c
+@@ -223,6 +223,12 @@
+ 			i++;
+ 		}
+ 	}
++	/* Only these two begin a sequence. Anything else is a key that was pressed
++	 * after Escape, and all of it stays for the next calls. */
++	if (n && buffer[0] != '[' && buffer[0] != 'O') {
++		buffer[-1] = n;
++		return 27;
++	}
+ 	/* We did not find matching sequence.
+ 	 * We possibly read and stored more input in buffer[] by now.
+ 	 * n = bytes read. Try to read more until we time out.
+--- a/libbb/unicode.c
++++ b/libbb/unicode.c
+@@ -451,6 +451,9 @@
+  * This implementation assumes that wchar_t characters are encoded
+  * in ISO 10646.
+  */
++typedef uint16_t u16; typedef uint32_t u32;
++#define LX_WIDTHS "ucs_width_table.h"
++#include "lx_width.h" /* the terminal's own answer, both files from the kernel */
+ int FAST_FUNC wcwidth(unsigned ucs)
+ {
+ # if CONFIG_LAST_SUPPORTED_WCHAR >= 0x300
+@@ -611,6 +614,7 @@
+ 	/* Test for 8-bit control characters (00-1f, 80-9f, 7f) */
+ 	if ((ucs & ~0x80) < 0x20 || ucs == 0x7f)
+ 		return -1;
++	return lx_width(ucs);
+ 	/* Quick abort if it is an obviously invalid char */
+ 	if (ucs > CONFIG_LAST_SUPPORTED_WCHAR)
+ 		return -1;
+--- a/procps/watch.c
++++ b/procps/watch.c
+@@ -121,8 +121,11 @@
+ 		// (taking into account linewrap!)
+ 		if (argv[0]) // -x?
+ 			spawn_and_wait(argv); // yes
+-		else
+-			system(cmd);
++		else {
++			// not system(), which ignores Ctrl+C until the command is done
++			char *sh[] = { (char *)"sh", (char *)"-c", cmd, NULL };
++			spawn_and_wait(sh);
++		}
+ 		sleep_for_duration(period);
+ 	}
+ 	return 0; // gcc thinks we can reach this :)
+--- a/shell/ash.c
++++ b/shell/ash.c
+@@ -3655,9 +3655,15 @@
+ {
+ 	// parent momentarily has vforked == 1 too, but it masks
+ 	// all signals until after it resets vforked to 0.
+-	if (vforked)
+-		/* We are vfork child, DO NOT MODIFY ANY VARIABLES! */
++	if (vforked) {
++		/* We are vfork child, DO NOT MODIFY ANY VARIABLES!
++		 * But Ctrl+C means this command as much as the one it is about to become. */
++		if (signo == SIGINT && !trap[SIGINT]) {
++			signal(SIGINT, SIG_DFL);
++			kill(getpid(), SIGINT); /* not raise(), which knows the parent's number */
++		}
+ 		return;
++	}
+ 
+ 	if (signo == SIGCHLD) {
+ 		gotsigchld = 1;
+@@ -3680,6 +3686,13 @@
+ 	}
+ }
+ 
++/* A subshell with a trap of its own goes on after Ctrl+C. By this address the
++ * kernel tells it from a fresh copy of this shell (lx_in_hand() in n_tty.c). */
++static void trap_handler(int signo)
++{
++	signal_handler(signo);
++}
++
+ /*
+  * Set the signal handler for the specified signal.  The routine figures
+  * out what it should be set to.
+@@ -3780,7 +3793,7 @@
+ 	act.sa_handler = SIG_DFL;
+ 	switch (new_act) {
+ 	case S_CATCH:
+-		act.sa_handler = signal_handler;
++		act.sa_handler = trap[signo] ? trap_handler : signal_handler;
+ 		break;
+ 	case S_IGN:
+ 		act.sa_handler = SIG_IGN;
+@@ -4563,6 +4576,11 @@
+ 	 * ^\^\^\^\hi <--- pressing ^\ (SIGQUIT)
+ 	 * $ _
+ 	 */
++#if JOBS
++	/* Ctrl+C while the job was being built: its later programs were not there. */
++	if (jp && jp->jobctl && pending_int)
++		kill(-jp->ps[0].ps_pid, SIGINT);
++#endif
+ 	dowait(jp ? DOWAIT_BLOCK : DOWAIT_NONBLOCK, jp);
+ 	if (!jp)
+ 		return exitstatus;
+@@ -12132,6 +12150,8 @@
+ }
+ 
+ #if ENABLE_ASH_RANDOM_SUPPORT
++#include <sys/random.h>
++static smallint random_set;
+ static void FAST_FUNC
+ change_random(const char *value)
+ {
+@@ -12139,13 +12159,17 @@
+ 
+ 	if (value == NULL) {
+ 		/* "get", generate */
+-		t = next_random(&random_gen);
++		/* A machine that starts from a snapshot would repeat itself. */
++		if (random_set || getrandom(&t, sizeof(t), 0) != sizeof(t))
++			t = next_random(&random_gen);
++		t &= 0x7fff;
+ 		/* set without recursion */
+ 		setvar(vrandom.var_text, utoa(t), VNOFUNC);
+ 		vrandom.flags &= ~VNOFUNC;
+ 	} else {
+ 		/* set/reset */
+ 		t = strtoul(value, NULL, 10);
++		random_set = 1;
+ 		INIT_RANDOM_T(&random_gen, (t ? t : 1), t);
+ 	}
+ }

@@ -1,0 +1,12 @@
+[submodule "upstream/linux"]
+	path = upstream/linux
+	url = https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+	shallow = true
+[submodule "upstream/busybox"]
+	path = upstream/busybox
+	url = https://git.busybox.net/busybox
+	shallow = true
+[submodule "upstream/lua"]
+	path = upstream/lua
+	url = https://github.com/lua/lua
+	shallow = true
