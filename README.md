@@ -9,8 +9,11 @@ version 2, and this repository says where their sources are.
 | Linux 6.18.71 | https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git | `68322516d3972657bbf338e17fd1dcad276aa2ad` | changed, see `linux/` |
 | BusyBox 1.38.0 | https://git.busybox.net/busybox | `fc71374dfccd46448c62947269a35f1420d7ee28` | changed, see `busybox/` |
 | Lua 5.4.9 | https://github.com/lua/lua | `312b9efaa1061c2c4cad08554dbc1351c3270eef` | not changed. A line editor is added, see `lua/` |
+| musl 1.2.6, in BusyBox and Lua | https://git.musl-libc.org/git/musl | `9fa28ece75d8a2191de7c5bb53bed224c5947417` | not changed by us. Alpine's package 1.2.6-r9 adds the patches of https://gitlab.alpinelinux.org/alpine/aports, `main/musl`, commit `f38c79623bcab99467ca6e99bc76a85f6bdd0ba7` |
+| compiler-rt 23.1.6, a few functions of it in BusyBox and Lua | https://github.com/llvm/llvm-project | `5b10d2d74929eae78912771222c9855af97496f4` | not changed by us. Alpine's package 23.1.6-r0, aports `main/llvm-runtimes`, commit `047087c54f219ce6fb0ec75fee080eb8fad42805` |
 
-The three commits are also the submodules in `upstream/`.
+The first three commits are also the submodules in `upstream/`. The other two are not under the GPL. `build.sh` takes them as
+Alpine's packages, and `NOTICE` has their notices.
 
 ## What we changed
 
@@ -22,11 +25,15 @@ All changes were made on December 31, 2026 and January 1, 2027.
   the kernel's own `gen_ucs_recompose_table.py --full`.
 - **`linux/changes.patch`** changes to files of the kernel. Most of it belongs to earlier experiments that the settings in
   `linux/*.config` leave out (`LX_CON`, `LX_WIDE`, `LX_PORT`, `LX_BLOCK`, `HVC_LX`). It is here because the kernel in the
-  world was built from a tree that has it.
+  world was built from a tree that has it. The files it names of those experiments (`lx_port.c`, `lx_con.c`, `lx_wide.c`,
+  `lx_wide.h`) were not in that tree and are not here, and these options cannot be switched on.
 - **`busybox/changes.patch`** UTF-8 and wide characters in `vi`, how the shell hears Ctrl+C, how its line editor handles
   wide characters, and the visitor's time zone. `busybox/files/include/zone.h` is new.
 - **`lua/`** the line editor of `/bin/lua`. It takes the width of a character from the kernel's table, so the GPL holds for
   the whole program `/bin/lua`. Lua by itself is under the MIT license.
+- **`image/`** how the programs are installed: `root.list` is the list of the root file system for the kernel's own
+  `gen_init_cpio`, `init` the first process, `machine.dts` the description of the machine with the boot arguments. It keeps
+  the kernel away from the memory where the terminal lies. The README in `image/etc/licenses` is the one in the world.
 
 ## Build
 
@@ -34,7 +41,8 @@ All changes were made on December 31, 2026 and January 1, 2027.
     cd vrchat-linux-tablet
     ./build.sh
 
-It fetches the three official sources (about 300 MB) and a C library, and writes `out/Image`, `out/busybox` and `out/lua`.
+It fetches the three official sources (about 300 MB) and a C library, and writes `out/Image`, `out/busybox`, `out/lua` and the
+root file system `out/root.cpio`.
 `SHA256SUMS` has the digests of the programs in the world. clang, lld and llvm 23.1.7 give exactly these bytes. Another
 version gives a program that does the same.
 
@@ -43,10 +51,14 @@ for riscv64 with static libraries does as well: put it in `out/sysroot/usr`, wit
 
 ## What is not here
 
-In the world the three programs lie in a picture of the machine's memory, taken after the kernel has started with a small
-root file system. Our games in that file system, the shader, and the tablet are separate works and not under the GPL.
+In the world the three programs lie in a picture of the machine's memory, taken after the kernel has started with that root
+file system. The program that takes the picture, our games and texts in the file system (they stand in `root.list` behind a
+`#`), the shader, and the tablet are separate works and not under the GPL.
 
 ## License
+
+Our changes and our files: Copyright (C) 2026-2027 a1678991. They are distributed in the hope that they will be useful, but
+WITHOUT ANY WARRANTY, without even the implied warranty of merchantability or fitness for a particular purpose.
 
 GPL-2.0-only, see `LICENSE`. That holds for our files too, also where a file does not say so itself. Linux adds its
 syscall note for programs that run on it.

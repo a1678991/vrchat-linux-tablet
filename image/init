@@ -1,0 +1,21 @@
+#!/bin/sh
+# Process 1. scrub=1 on the kernel command line zeroes free memory once, so that the saved image is small.
+export PATH=/bin HOME=/root TERM=xterm-256color LANG=C.UTF-8 LESS=-R EDITOR=vi PAGER=less ENV=/etc/shrc
+mount -t proc proc /proc
+mount -t devtmpfs dev /dev
+exec </dev/tty1 >/dev/tty1 2>&1
+mkdir -p /dev/pts /dev/shm
+mount -t devpts pts /dev/pts
+mount -t tmpfs tmp /tmp
+hostname chill
+if [ -n "$scrub" ]; then
+    while read -r key value unit; do [ $key = MemFree: ] && free=$value; done </proc/meminfo
+    mount -t tmpfs -o size=100% zero /mnt
+    dd if=/dev/zero of=/mnt/zero bs=64k count=$(((free - ${keep:-1536}) / 64)) 2>/dev/null
+    umount /mnt
+fi
+unset scrub key value unit free keep
+cd /root
+help hello
+# exit in the shell starts another one.
+while :; do setsid sh -c 'exec sh -i </dev/tty1 >/dev/tty1 2>&1'; done

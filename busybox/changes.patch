@@ -1,3 +1,15 @@
+These files of BusyBox 1.38.0 were changed by a1678991 between December 31, 2026 and January 1, 2027.
+SPDX-License-Identifier: GPL-2.0-only
+
+  editors/vi.c
+  init/halt.c
+  libbb/appletlib.c
+  libbb/lineedit.c
+  libbb/read_key.c
+  libbb/unicode.c
+  procps/watch.c
+  shell/ash.c
+
 --- a/editors/vi.c
 +++ b/editors/vi.c
 @@ -217,7 +217,7 @@

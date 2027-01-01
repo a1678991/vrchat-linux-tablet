@@ -1,0 +1,25 @@
+/dts-v1/;
+/ {
+    #address-cells = <2>; #size-cells = <2>;
+    compatible = "metamory,chill-rv64"; model = "ChillWorld RV64";
+    chosen {
+        /* panic=-1: a dead kernel asks for a reset, and the tablet can offer a restart. Without it the picture freezes. */
+        bootargs = "console=tty1 scrub=1 panic=-1 ";
+        /* Not a secret. Every start brings its own random bytes (FF 02 of lx_term.c). */
+        rng-seed = [01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f 20 ];
+        linux,initrd-start = <0x0 0x81efc000>;
+        linux,initrd-end = <0x0 0x81fffe00>;
+    };
+    memory@80000000 { device_type = "memory"; reg = <0x0 0x80000000 0x0 0x2000000>; };
+    reserved-memory {
+        #address-cells = <2>; #size-cells = <2>; ranges;
+        machine@80000000 { reg = <0x0 0x80000000 0x0 0x10000>; };
+        cells@80100000 { reg = <0x0 0x80100000 0x0 0x80000>; };
+    };
+    cpus { #address-cells = <1>; #size-cells = <0>; timebase-frequency = <1000000>;
+      cpu@0 { device_type = "cpu"; reg = <0>; compatible = "riscv"; status = "okay";
+        mmu-type = "riscv,sv39"; riscv,isa-base = "rv64i";
+        riscv,isa = "rv64imafdc_zicntr_zicsr_zifencei_svade_sstc";
+        riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zicntr", "zicsr", "zifencei", "svade", "sstc";
+        intc0: interrupt-controller { #interrupt-cells = <1>; interrupt-controller; compatible = "riscv,cpu-intc"; }; }; };
+};

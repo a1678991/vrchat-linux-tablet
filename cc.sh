@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
 # clang as a riscv64 musl compiler for static programs, on the sysroot that build.sh lays out.
 set -euo pipefail
 root=$(cd "$(dirname "$0")" && pwd)/out/sysroot

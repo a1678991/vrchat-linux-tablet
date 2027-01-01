@@ -1,0 +1,22 @@
+What this machine is made of, and under which licence
+
+  Linux 6.18.71         GPL-2.0    GPL-2.0.txt
+  BusyBox 1.38.0        GPL-2.0    GPL-2.0.txt
+  Lua 5.4.9             MIT        lua-MIT.txt
+    its line editor     GPL-2.0    GPL-2.0.txt       (ours, in /bin/lua)
+  musl 1.2.6            MIT        musl-MIT.txt      (the C library)
+  the font              OFL-1.1    font-OFL-1.1.txt
+
+The kernel and BusyBox are changed for this machine. The line editor of lua
+takes the widths of characters from the kernel, so the GPL holds for it too.
+You may have the whole source of all three, with our changes and the scripts
+that build them. The credits of this world say where to get it.
+
+  the originals         https://cdn.kernel.org/pub/linux/kernel/v6.x/
+                        https://busybox.net/downloads/
+  what we changed       the terminal and the floating point emulation
+                        (drivers/tty/lx_*.c), a few lines elsewhere in the
+                        kernel. In BusyBox Japanese text in vi, and how
+                        its shell hears Ctrl+C
+
+2048, clock, mandel, snake and help were written for this world.

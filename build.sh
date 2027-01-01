@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
 # The GPL programs of the Linux tablet, from the official sources and our changes:
-#   out/Image (Linux)   out/busybox   out/lua
-# build.sh [linux|busybox|lua ...]   Without a word all three, in this order. BusyBox and Lua need the kernel's source.
+#   out/Image (Linux)   out/busybox   out/lua   out/root.cpio (the root file system with them)
+# build.sh [linux|busybox|lua|image ...]   Without a word all of it, in this order. The others need the kernel's source.
 # Needs clang, lld and llvm (23.1.7 gives the same bytes as in the world), gcc, make, bc, bison, flex, patch, curl, git.
 set -euo pipefail
 cd "$(dirname "$0")"
 top=$PWD out=$PWD/out jobs=${JOBS:-$(nproc)}
 mkdir -p "$out"
-[[ $# -gt 0 ]] || set -- linux busybox lua
+[[ $# -gt 0 ]] || set -- linux busybox lua image
 
 # The official tree at the commit this repository names, then our changes.
 tree() {
@@ -84,9 +85,15 @@ lua() {
     llvm-strip "$out/lua"
 }
 
+image() {
+    [[ -x $out/gen_init_cpio ]] || gcc -O2 -w -o "$out/gen_init_cpio" "$out/src/linux/usr/gen_init_cpio.c"
+    "$out/gen_init_cpio" -t 1798761600 image/root.list >"$out/root.cpio"
+}
+
 for part in "$@"; do "$part"; done
 cd "$out"
 for part in "$@"; do
+    [[ $part != image ]] || continue
     name=${part/linux/Image}
     if grep " $name\$" "$top/SHA256SUMS" | sha256sum -c --quiet 2>/dev/null; then echo "$name: the same bytes as in the world"
     else echo "$name: built, but not the same bytes as in the world. Another compiler version does that"; fi

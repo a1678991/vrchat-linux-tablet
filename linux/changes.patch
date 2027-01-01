@@ -1,3 +1,26 @@
+These files of Linux 6.18.71 were changed by a1678991 between December 31, 2026 and January 1, 2027.
+SPDX-License-Identifier: GPL-2.0-only
+
+  arch/riscv/include/asm/asm.h
+  arch/riscv/kernel/traps.c
+  arch/riscv/lib/memcpy.S
+  arch/riscv/lib/memset.S
+  drivers/char/random.c
+  drivers/tty/Makefile
+  drivers/tty/hvc/Kconfig
+  drivers/tty/hvc/Makefile
+  drivers/tty/n_tty.c
+  drivers/tty/tty_buffer.c
+  drivers/tty/tty_io.c
+  drivers/tty/tty_jobctrl.c
+  drivers/tty/vt/Makefile
+  drivers/tty/vt/vt.c
+  include/linux/random.h
+  include/linux/tty.h
+  include/linux/tty_buffer.h
+  include/linux/tty_flip.h
+  mm/memory.c
+
 --- a/arch/riscv/include/asm/asm.h
 +++ b/arch/riscv/include/asm/asm.h
 @@ -196,4 +196,28 @@
