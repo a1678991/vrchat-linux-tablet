@@ -22,13 +22,17 @@ All changes were made on December 31, 2026 and January 1, 2027.
 - **`linux/files/`** new files. `drivers/tty/lx_term.c` and `lx_xterm.h` are the terminal: it understands the language of
   xterm-256color and keeps its cells in memory, where the shader that draws the screen reads them. `lx_float.c` and
   `lx_float.h` finish the floating point instructions that the processor does not know. `lx_recompose.h` is the output of
-  the kernel's own `gen_ucs_recompose_table.py --full`.
-- **`linux/changes.patch`** changes to files of the kernel. Most of it belongs to earlier experiments that the settings in
+  the kernel's own `gen_ucs_recompose_table.py --full`. `lx_width.h` says how wide a character is, for all the programs here.
+  `hvc_lx.c` and `lx_port.h` belong to the experiments below.
+- **`linux/changes.patch`** changes to files of the kernel. The part in use calls the floating point code from the trap
+  handler, lets the shell hear Ctrl+C, hands a key at once to the program that waits for it, and seeds the random generator
+  once. Most of the patch belongs to earlier experiments that the settings in
   `linux/*.config` leave out (`LX_CON`, `LX_WIDE`, `LX_PORT`, `LX_BLOCK`, `HVC_LX`). It is here because the kernel in the
   world was built from a tree that has it. The files it names of those experiments (`lx_port.c`, `lx_con.c`, `lx_wide.c`,
   `lx_wide.h`) were not in that tree and are not here, and these options cannot be switched on.
 - **`busybox/changes.patch`** UTF-8 and wide characters in `vi`, how the shell hears Ctrl+C, how its line editor handles
-  wide characters, and the visitor's time zone. `busybox/files/include/zone.h` is new.
+  wide characters, and the visitor's time zone. Smaller changes are in `halt`, in `watch`, in `$RANDOM`, in how a key after
+  Escape is read, and in how `vi` moves and yanks. `busybox/files/include/zone.h` is new.
 - **`lua/`** the line editor of `/bin/lua`. It takes the width of a character from the kernel's table, so the GPL holds for
   the whole program `/bin/lua`. Lua by itself is under the MIT license.
 - **`image/`** how the programs are installed: `root.list` is the list of the root file system for the kernel's own
@@ -41,13 +45,18 @@ All changes were made on December 31, 2026 and January 1, 2027.
     cd vrchat-linux-tablet
     ./build.sh
 
-It fetches the three official sources (about 300 MB) and a C library, and writes `out/Image`, `out/busybox`, `out/lua` and the
+It needs clang, lld, llvm, gcc, make, bc, bison, flex, patch, curl, git and bzip2, and 4.5 GB on the disk. It fetches the
+three official sources (about 350 MB) and a C library, and writes `out/Image`, `out/busybox`, `out/lua` and the
 root file system `out/root.cpio`.
 `SHA256SUMS` has the digests of the programs in the world. clang, lld and llvm 23.1.7 give exactly these bytes. Another
 version gives a program that does the same.
 
 The C library is musl 1.2.6 (MIT) as Alpine Linux packages it. Alpine removes old packages from its server. Any other musl
-for riscv64 with static libraries does as well: put it in `out/sysroot/usr`, with a `libbuiltins.a` from compiler-rt.
+for riscv64 with static libraries does as well: put its `include` and `lib` in `out/sysroot/usr`, add the kernel's headers for
+riscv (`make ARCH=riscv headers_install`, or a linux-headers package), and the builtins of compiler-rt as
+`out/sysroot/usr/lib/libbuiltins.a`.
+
+Some comments name files of our own build and tests that are not here.
 
 ## What is not here
 
@@ -61,4 +70,5 @@ Our changes and our files: Copyright (C) 2026-2027 a1678991. They are distribute
 WITHOUT ANY WARRANTY, without even the implied warranty of merchantability or fitness for a particular purpose.
 
 GPL-2.0-only, see `LICENSE`. That holds for our files too, also where a file does not say so itself. Linux adds its
-syscall note for programs that run on it.
+syscall note for programs that run on it. Our games use `lua/screen.h` too. We hold the rights to it, and license it to others
+under GPL-2.0-only.

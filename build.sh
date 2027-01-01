@@ -3,7 +3,7 @@
 # The GPL programs of the Linux tablet, from the official sources and our changes:
 #   out/Image (Linux)   out/busybox   out/lua   out/root.cpio (the root file system with them)
 # build.sh [linux|busybox|lua|image ...]   Without a word all of it, in this order. The others need the kernel's source.
-# Needs clang, lld and llvm (23.1.7 gives the same bytes as in the world), gcc, make, bc, bison, flex, patch, curl, git.
+# Needs clang, lld and llvm (23.1.7 gives the same bytes as in the world), gcc, make, bc, bison, flex, patch, curl, git, bzip2.
 set -euo pipefail
 cd "$(dirname "$0")"
 top=$PWD out=$PWD/out jobs=${JOBS:-$(nproc)}
@@ -95,6 +95,6 @@ cd "$out"
 for part in "$@"; do
     [[ $part != image ]] || continue
     name=${part/linux/Image}
-    if grep " $name\$" "$top/SHA256SUMS" | sha256sum -c --quiet 2>/dev/null; then echo "$name: the same bytes as in the world"
+    if grep " $name\$" "$top/SHA256SUMS" | sha256sum -c --status; then echo "$name: the same bytes as in the world"
     else echo "$name: built, but not the same bytes as in the world. Another compiler version does that"; fi
 done
