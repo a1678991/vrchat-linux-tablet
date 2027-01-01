@@ -15,6 +15,7 @@
  *   FF 2 ...    8 bytes of microseconds since 1970 and 32 random bytes
  *   FF 3 L H    the visitor's clock is this many minutes ahead of UTC, 16 bits
  *               with a sign. Programs ask gettimeofday() for it
+ *   FF 4 W S PPP N  an answer about a disk, 8 bytes, see lx_disk.c
  */
 #include <linux/console.h>
 #include <linux/init.h>
@@ -22,9 +23,11 @@
 #include <linux/irq.h>
 #include <linux/irqdomain.h>
 #include <linux/kernel.h>
+#include <linux/lx_disk.h>
 #include <linux/module.h>
 #include <linux/percpu.h>
 #include <linux/random.h>
+#include <linux/sched/signal.h>
 #include <linux/smp.h>
 #include <linux/string.h>
 #include <linux/time.h>
@@ -44,8 +47,10 @@
 #define LX_WIDTHS "vt/ucs_width_table.h_shipped"
 #define LX_RECOMPOSE "lx_recompose.h"
 #include "lx_xterm.h"
+#include "lx.h"
 
 static struct lx_term term;
+unsigned int lx_reads;
 static struct tty_port port;
 static struct tty_driver *driver;
 
@@ -101,6 +106,48 @@ bool lx_term_cooked(struct tty_struct *tty, const u8 *p, int n, unsigned int *co
 	lx_write(&term, p, n, true);
 	*column = term.x;
 	return true;
+}
+
+/*
+ * Does a program of this job take Ctrl+C in hand, as less does, which then goes
+ * on? A fresh copy of the shell does not: it still has the shell's handler, and
+ * dies of it.
+ */
+static bool lx_in_hand(struct pid *job, struct pid *shell)
+{
+	struct task_struct *p, *s;
+	__sighandler_t theirs = SIG_DFL, h;
+	bool in_hand = false;
+
+	read_lock(&tasklist_lock);
+	s = pid_task(shell, PIDTYPE_TGID);
+	if (s)
+		theirs = s->sighand->action[SIGINT - 1].sa.sa_handler;
+	do_each_pid_task(job, PIDTYPE_PGID, p) {
+		h = p->sighand->action[SIGINT - 1].sa.sa_handler;
+		if (h != SIG_DFL && !(p->flags & PF_EXITING) && !(p->flags & PF_FORKNOEXEC && h == theirs))
+			in_hand = true;
+	} while_each_pid_task(job, PIDTYPE_PGID, p);
+	read_unlock(&tasklist_lock);
+	return in_hand;
+}
+
+/*
+ * n_tty calls this for Ctrl+C. A program needs 300 rounds to begin and 300 to
+ * end. Ctrl+C in that time meets nobody, or half of a pipe whose last program
+ * then ends well, and the shell, which only looks at how the job ended, went on
+ * with its loop. So the shell hears of it too. It waits for the job first,
+ * whatever it hears.
+ */
+void lx_tell_shell(struct tty_struct *tty, struct pid *job)
+{
+	struct pid *shell;
+
+	scoped_guard(spinlock_irqsave, &tty->ctrl.lock)
+		shell = get_pid(tty->ctrl.shell);
+	if (shell && !lx_in_hand(job, shell))
+		kill_pid(shell, SIGINT, 1);
+	put_pid(shell);
 }
 
 static unsigned int lx_term_room(struct tty_struct *tty)
@@ -168,7 +215,8 @@ static u8 control[42];		/* a frame that began with FF */
 static u8 framed;		/* bytes of it so far */
 static u8 begin[40];		/* date and seed, until the work is done. The next frame comes at once */
 static u16 new_size;
-static bool escape, waited;	/* the program is looking at an Escape */
+static bool escape;		/* the program is looking at an Escape */
+static u8 waited;		/* how it waited at the last look: 1 in line mode, 2 raw, 0 not */
 static unsigned int reads;	/* lx_reads at the last look, */
 static unsigned long since;	/* and when it last changed */
 
@@ -207,13 +255,22 @@ static void lx_frame(u8 c)
 	} else if (framed == 4 && control[1] == 3) {
 		sys_tz.tz_minuteswest = -(s16)(control[2] | control[3] << 8);
 		framed = 0;
+	} else if (framed == 8 && control[1] == 4) {
+		lx_disk_answer(control + 2);
+		framed = 0;
 	} else if (framed == sizeof(control)) {
 		memcpy(begin, control + 2, sizeof(begin));
 		memzero_explicit(control, sizeof(control));
 		schedule_work(&start_work);
 		framed = 0;
-	} else if (framed == 2 && (c < 1 || c > 3))
+	} else if (framed == 2 && (c < 1 || c > 4))
 		framed = 0;
+}
+
+/* lx_disk.c asks here, because the world reads the header anyway. */
+void lx_term_ask(u32 word)
+{
+	WRITE_ONCE(term.head->disk, word);
 }
 
 static void lx_keys(void);
@@ -228,9 +285,9 @@ static void lx_keys(void);
 static void lx_escape_timer(struct timer_list *timer)
 {
 	struct tty_struct *tty = tty_port_tty_get(&port);
-	bool waits = !tty || tty->termios.c_lflag & ICANON ||
-		     (waitqueue_active(&tty->read_wait) && !work_busy(&port.buf.work));
-	bool go = waits && waited;
+	u8 waits = !tty || tty->termios.c_lflag & ICANON ? 1 :
+		   waitqueue_active(&tty->read_wait) && !work_busy(&port.buf.work) ? 2 : 0;
+	bool go = waits && waits == waited; /* an editor that just left line mode has to wait twice too */
 
 	tty_kref_put(tty);
 	if (reads != lx_reads) {
@@ -294,7 +351,7 @@ static void lx_keys(void)
 		if (c == 0xfe) {
 			c = 27;
 			escape = true;
-			waited = false;
+			waited = 0;
 			since = jiffies;
 			mod_timer(&escape_timer, jiffies + 1);
 		}

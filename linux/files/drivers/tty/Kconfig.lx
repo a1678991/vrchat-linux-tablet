@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# The machine in a fragment shader.
+
+config LX_TERM
+	bool "xterm in guest memory, for a shader"
+	depends on RISCV_SBI && !VT && VMGENID=y
+	help
+	  /dev/tty1 whose cells the world's shader reads at a fixed address. Keys
+	  come through the SBI debug console. Needs VMGENID=y for
+	  add_vmfork_randomness(): every start of the saved machine is a clone.
+	  Also does the floats that the shader refuses.
+
+config LX_TERM_COLUMNS
+	int "Columns at the start"
+	depends on LX_TERM
+	default 80
+
+config LX_TERM_ROWS
+	int "Rows at the start"
+	depends on LX_TERM
+	default 24
+
+config LX_DISK
+	bool "Files of the world as disks"
+	depends on LX_TERM && BLOCK
+	select BLOCK_LEGACY_AUTOLOAD
+	help
+	  /dev/lxdN is file N, which the world downloads when somebody opens it
+	  and shows as physical memory above the RAM. EROFS runs programs from
+	  there without a copy.
+
+config LX_NO_RESEED
+	bool "Seed the random generator once, so that an idle machine stays asleep"
+
+config LX_NO_PREEMPT
+	bool "Let PREEMPT_NONE be chosen again"
+	select ARCH_NO_PREEMPT
+	help
+	  Linux 7 offers only preemptible kernels on riscv. One hart without an
+	  urgent task gains nothing from that, and each round trip through the
+	  scheduler costs rounds.

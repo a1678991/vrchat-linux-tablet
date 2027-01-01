@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
 # The GPL programs of the Linux tablet, from the official sources and our changes:
-#   out/Image (Linux)   out/busybox   out/lua   out/root.cpio (the root file system with them)
-# build.sh [linux|busybox|lua|image ...]   Without a word all of it, in this order. The others need the kernel's source.
-# Needs clang, lld and llvm (23.1.7 gives the same bytes as in the world), gcc, make, bc, bison, flex, patch, curl, git, bzip2.
+#   out/Image (Linux)   out/busybox   out/lua   out/apk.real (apk-tools)   out/root.cpio (the root file system with them)
+# build.sh [linux|busybox|lua|apk|image ...]   Without a word all of it, in this order. The others need the kernel's source.
+# Needs clang, lld and llvm (23.1.7 gives the same bytes as in the world), gcc, make, bc, bison, flex, lua, patch, curl, git, bzip2.
 set -euo pipefail
+export LC_ALL=C # the order of files, and with it the bytes of a program, would depend on the language
 cd "$(dirname "$0")"
 top=$PWD out=$PWD/out jobs=${JOBS:-$(nproc)}
 mkdir -p "$out"
-[[ $# -gt 0 ]] || set -- linux busybox lua image
+[[ $# -gt 0 ]] || set -- linux busybox lua apk image
 
 # The official tree at the commit this repository names, then our changes.
 tree() {
@@ -19,7 +20,7 @@ tree() {
     [[ ! -f $1/changes.patch ]] || patch -d "$out/src/$1" -p1 --batch --forward --quiet <"$1/changes.patch"
     [[ ! -d $1/files ]] || cp -r "$1/files/." "$out/src/$1/"
 }
-# The C library, for BusyBox and Lua. Alpine's packages, refused when they changed.
+# The C library, two libraries for apk, and Alpine's root file system. Its packages, refused when they changed.
 sysroot() {
     local sum name url file
     while read -r sum name url; do
@@ -48,9 +49,9 @@ linux() {
     local make=(make -s -C "$out/src/linux" O="$build" ARCH=riscv LLVM=1 KBUILD_BUILD_USER=lx KBUILD_BUILD_HOST=lx
                 KBUILD_BUILD_TIMESTAMP=2026-12-31 KBUILD_BUILD_VERSION=1 -j"$jobs")
     "${make[@]}" tinyconfig
-    "$out/src/linux/scripts/kconfig/merge_config.sh" -m -O "$build" "$build/.config" linux/kernel.config linux/term.config >"$build/merge.log"
+    "$out/src/linux/scripts/kconfig/merge_config.sh" -m -O "$build" "$build/.config" linux/{kernel,term,disk}.config >"$build/merge.log"
     "${make[@]}" olddefconfig
-    refused "$build/.config" linux/term.config
+    refused "$build/.config" linux/term.config; refused "$build/.config" linux/disk.config
     "${make[@]}" Image
     cp "$build/arch/riscv/boot/Image" "$out/Image"
 }
@@ -85,8 +86,24 @@ lua() {
     llvm-strip "$out/lua"
 }
 
+apk() {
+    tree apk-tools; [[ -d $out/sysroot ]] || sysroot
+    local src=$out/src/apk-tools obj=$out/build/apk-tools dl=$out/dl inc file; mkdir -p "$obj"
+    LUA_PATH="$src/src/?.lua;;" command lua "$src/src/genhelp.lua" "$src"/doc/*.scd >"$obj/help.h" # the texts of apk --help
+    inc=(-I"$obj" -I"$src/src" -I"$src/portability" -I"$dl"/{zlib-dev,mbedtls3-dev}/x/usr/include -I"$dl/mbedtls3-dev/x/usr/include/mbedtls3")
+    for file in "$src"/src/./*.c; do
+        case ${file##*/} in apk-static.c | crypto_openssl.c | io_url_libfetch.c | io_zstd.c | template.c) continue ;; esac
+        ./cc.sh -ffp-contract=off -ffunction-sections -fdata-sections -O2 -std=gnu11 -w -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 \
+            "-ffile-prefix-map=$src/=" '-DAPK_VERSION="3.0.12"' "${inc[@]}" -c "$file" -o "$obj/${file##*/}.o"
+    done
+    ./cc.sh -ffp-contract=off -ffunction-sections -fdata-sections "$obj"/*.o "$dl/zlib-static/x/usr/lib/libz.a" \
+        "$dl/mbedtls3-static/x/usr/lib/"lib{mbedtls,mbedx509,mbedcrypto,everest,p256m}.a -o "$out/apk.real"
+    llvm-strip "$out/apk.real"
+}
+
 image() {
-    [[ -x $out/gen_init_cpio ]] || gcc -O2 -w -o "$out/gen_init_cpio" "$out/src/linux/usr/gen_init_cpio.c"
+    [[ -d $out/sysroot ]] || sysroot
+    [[ -x $out/gen_init_cpio ]] || gcc -O2 -w -o "$out/gen_init_cpio" "$out/src/linux/scripts/gen_init_cpio.c"
     "$out/gen_init_cpio" -t 1798761600 image/root.list >"$out/root.cpio"
 }
 
@@ -94,7 +111,7 @@ for part in "$@"; do "$part"; done
 cd "$out"
 for part in "$@"; do
     [[ $part != image ]] || continue
-    name=${part/linux/Image}
+    name=${part/linux/Image}; name=${name/apk/apk.real}
     if grep " $name\$" "$top/SHA256SUMS" | sha256sum -c --status; then echo "$name: the same bytes as in the world"
-    else echo "$name: built, but not the same bytes as in the world. Another compiler version does that"; fi
+    else echo "$name: built, but not the same bytes as in the world. Another compiler version does that, or the sources are not those of the world"; fi
 done

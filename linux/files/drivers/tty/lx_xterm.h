@@ -77,7 +77,8 @@ struct lx_head {
 	u32 bells;
 	u32 titles;		/* counts changes of the title */
 	u32 given, taken;	/* bytes of keys: from the world, by a program */
-	u32 spare[18];
+	u32 disk;		/* a question for the world, lx_disk.c */
+	u32 spare[17];
 	char title[128];	/* UTF-8, ends with a zero */
 };
 

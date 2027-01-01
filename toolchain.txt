@@ -1,3 +1,10 @@
 9c3f3c023b1789a629911c3ae95cb3eb08dc85cd1d4679f4ef6629d1a7f08d5d  musl-dev  https://dl-cdn.alpinelinux.org/alpine/v3.25/main/riscv64/musl-dev-1.2.6-r9.apk
 4c105680cf453a7063e253d369797c1f84dd6671feae0b8c610898dd80e9f452  compiler-rt  https://dl-cdn.alpinelinux.org/alpine/v3.25/main/riscv64/compiler-rt-23.1.6-r0.apk
 26236178e1f7b8f007cf47741c333b7e96a3ec1adecd36e3ea33bc1d8d9a3c53  linux-headers  https://dl-cdn.alpinelinux.org/alpine/v3.25/main/riscv64/linux-headers-7.2.1-r0.apk
+a063c755016f21902d3fee36674737e9dffd2008b610eeefe59221512c93cd72  alpine  https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/riscv64/alpine-minirootfs-3.25.1-riscv64.tar.gz
+a9466f68fd03a79397153253374d8ab6ef73070d9d91979b6ecd90d79d0ff913  musl  https://dl-cdn.alpinelinux.org/alpine/v3.25/main/riscv64/musl-1.2.6-r9.apk
+549ab341163cc48956d8203a4bcd5e9c407735344736a33bf70c640a30676465  musl-utils  https://dl-cdn.alpinelinux.org/alpine/v3.25/main/riscv64/musl-utils-1.2.6-r9.apk
+19c1cc6ddb589758f52308b3f219d7b1614f06700207474ce2572cdbcafc7315  mbedtls3-dev  https://dl-cdn.alpinelinux.org/alpine/v3.25/community/riscv64/mbedtls3-dev-3.6.8-r0.apk
+1da1717ac36f010588bf9ed290fa468133840e03cceaaf19866ee45ff1ab4a0b  mbedtls3-static  https://dl-cdn.alpinelinux.org/alpine/v3.25/community/riscv64/mbedtls3-static-3.6.8-r0.apk
+4d81df4291f2bde77c3db9ec38c24cf13a1bd324b8ad5f775af1b0510945c59d  zlib-dev  https://dl-cdn.alpinelinux.org/alpine/v3.25/main/riscv64/zlib-dev-1.4-r0.apk
+b32e9fe6db186f516cb0921c31496d2e4dc629ccc74e0084203242e177e0e9d6  zlib-static  https://dl-cdn.alpinelinux.org/alpine/v3.25/main/riscv64/zlib-static-1.4-r0.apk

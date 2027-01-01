@@ -1,43 +1,58 @@
 # The sources of the Linux tablet
 
-A VRChat world has a tablet that runs a real Linux shell. The processor is a shader on the visitor's graphics card.
+A VRChat world has a tablet that runs Alpine Linux. The processor is a shader on the visitor's graphics card.
 Everybody who enters the world downloads these programs in machine code. They are under the GNU General Public License,
 version 2, and this repository says where their sources are.
 
 | Program | Official source | Commit | |
 |---|---|---|---|
-| Linux 6.18.71 | https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git | `68322516d3972657bbf338e17fd1dcad276aa2ad` | changed, see `linux/` |
+| Linux 7.4 | https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git | `87b69755cfd30f028f8f8822a7f1ea88036f7d88`, the tag v7.4 | changed, see `linux/` |
 | BusyBox 1.38.0 | https://git.busybox.net/busybox | `fc71374dfccd46448c62947269a35f1420d7ee28` | changed, see `busybox/` |
 | Lua 5.4.9 | https://github.com/lua/lua | `312b9efaa1061c2c4cad08554dbc1351c3270eef` | not changed. A line editor is added, see `lua/` |
-| musl 1.2.6, in BusyBox and Lua | https://git.musl-libc.org/git/musl | `9fa28ece75d8a2191de7c5bb53bed224c5947417` | not changed by us. Alpine's package 1.2.6-r9 adds the patches of https://gitlab.alpinelinux.org/alpine/aports, `main/musl`, commit `f38c79623bcab99467ca6e99bc76a85f6bdd0ba7` |
-| compiler-rt 23.1.6, a few functions of it in BusyBox and Lua | https://github.com/llvm/llvm-project | `5b10d2d74929eae78912771222c9855af97496f4` | not changed by us. Alpine's package 23.1.6-r0, aports `main/llvm-runtimes`, commit `047087c54f219ce6fb0ec75fee080eb8fad42805` |
+| apk-tools 3.0.12 | https://gitlab.alpinelinux.org/alpine/apk-tools | `cb831268ec8b0dd3c38fad2bf870bee07399cb3f` | changed, see `apk-tools/` |
+| musl 1.2.6, in BusyBox, Lua and apk-tools | https://git.musl-libc.org/git/musl | `9fa28ece75d8a2191de7c5bb53bed224c5947417` | not changed by us. Alpine's package 1.2.6-r9 adds the patches of https://gitlab.alpinelinux.org/alpine/aports, `main/musl`, commit `f38c79623bcab99467ca6e99bc76a85f6bdd0ba7` |
+| compiler-rt 23.1.6, a few functions of it in the same three | https://github.com/llvm/llvm-project | `5b10d2d74929eae78912771222c9855af97496f4` | not changed by us. Alpine's package 23.1.6-r0, aports `main/llvm-runtimes`, commit `047087c54f219ce6fb0ec75fee080eb8fad42805` |
+| mbedtls 3.6.8, in apk-tools | https://github.com/Mbed-TLS/mbedtls | `82e69999f91126589a28b70dd75b69fbcabe2711` | not changed by us. Alpine's package 3.6.8-r0, aports `community/mbedtls3`, commit `a8a2edb56fe007cf2be2304d18a038601ecfcab5` |
+| zlib 1.4, in apk-tools | https://github.com/madler/zlib | `99623ef7097352da7993ba614161fd6a311e046e` | not changed by us. Alpine's package 1.4-r0, aports `main/zlib`, commit `b2950bb0ed4be3c96c018350a4d1848316bf211c` |
 
-The first three commits are also the submodules in `upstream/`. The other two are not under the GPL. `build.sh` takes them as
-Alpine's packages, and `NOTICE` has their notices.
+The first four commits are also the submodules in `upstream/`. `build.sh` takes the other four as Alpine's packages, and
+`NOTICE` has their notices.
+
+The rest of the file system is Alpine Linux 3.25.1 with its newer musl, programs that we did not build and did not change,
+some of them under the GPL. `image/alpine.tsv` lists those packages. Its links lead to Alpine's recipe of exactly that version, which names
+the official source and has Alpine's patches. Programs that somebody adds inside the world with `apk` come from a mirror,
+which has such a list of its own beside them, `sources.tsv`. Its recipe and commit mean
+`https://gitlab.alpinelinux.org/alpine/aports/-/tree/COMMIT/RECIPE`.
 
 ## What we changed
 
-All changes were made on December 31, 2026 and January 1, 2027.
+All changes were made between December 31, 2026 and January 2, 2027.
 
 - **`linux/files/`** new files. `drivers/tty/lx_term.c` and `lx_xterm.h` are the terminal: it understands the language of
   xterm-256color and keeps its cells in memory, where the shader that draws the screen reads them. `lx_float.c` and
   `lx_float.h` finish the floating point instructions that the processor does not know. `lx_recompose.h` is the output of
   the kernel's own `gen_ucs_recompose_table.py --full`. `lx_width.h` says how wide a character is, for all the programs here.
-  `hvc_lx.c` and `lx_port.h` belong to the experiments below.
-- **`linux/changes.patch`** changes to files of the kernel. The part in use calls the floating point code from the trap
-  handler, lets the shell hear Ctrl+C, hands a key at once to the program that waits for it, and seeds the random generator
-  once. Most of the patch belongs to earlier experiments that the settings in
-  `linux/*.config` leave out (`LX_CON`, `LX_WIDE`, `LX_PORT`, `LX_BLOCK`, `HVC_LX`). It is here because the kernel in the
-  world was built from a tree that has it. The files it names of those experiments (`lx_port.c`, `lx_con.c`, `lx_wide.c`,
-  `lx_wide.h`) were not in that tree and are not here, and these options cannot be switched on.
+  `lx_disk.c` shows files that the world downloads as disks, and `fs/erofs/lx_erofs.c` runs programs from them without a copy.
+  `Kconfig.lx` has the options.
+- **`linux/changes.patch`** changes to files of the kernel. It calls the floating point code from the trap handler, lets the
+  shell hear Ctrl+C, hands a key at once to the program that waits for it, and seeds the random generator once. In EROFS it
+  calls `lx_erofs.c`, and a directory's last name ends where the directory ends, whatever lies behind it in memory. A mount
+  first waits for the download and then begins. Ctrl+C ends a program that waits until another one has opened the same disk.
+- **`linux/*.config`** the settings. They come on top of the kernel's own `tinyconfig`.
 - **`busybox/changes.patch`** UTF-8 and wide characters in `vi`, how the shell hears Ctrl+C, how its line editor handles
   wide characters, and the visitor's time zone. Smaller changes are in `halt`, in `watch`, in `$RANDOM`, in how a key after
-  Escape is read, and in how `vi` moves and yanks. `busybox/files/include/zone.h` is new.
-- **`lua/`** the line editor of `/bin/lua`. It takes the width of a character from the kernel's table, so the GPL holds for
-  the whole program `/bin/lua`. Lua by itself is under the MIT license.
+  Escape is read, in how `vi` moves and yanks, and in `less`: it takes `-T FILE`, which `man` gives it, and with `-F` it prints
+  a short text and ends, as `git` wants it. `busybox/files/include/zone.h` is new.
+- **`apk-tools/changes.patch`** smaller tables and a smaller buffer, because the processor is slow, and no Ctrl+C ends an
+  installation halfway. It asks the program that started it which file of the mirror a package comes from, and puts that
+  number into the links it makes. Ours leaves OpenSSL, zstd and the network out, and takes mbedtls for the signatures. In the world it is
+  `/sbin/apk.real`.
+- **`lua/`** the line editor of `/usr/local/bin/lua`. It takes the width of a character from the kernel's table, so the GPL holds for
+  the whole program `/usr/local/bin/lua`. Lua by itself is under the MIT license.
 - **`image/`** how the programs are installed: `root.list` is the list of the root file system for the kernel's own
   `gen_init_cpio`, `init` the first process, `machine.dts` the description of the machine with the boot arguments. It keeps
-  the kernel away from the memory where the terminal lies. The README in `image/etc/licenses` is the one in the world.
+  the kernel away from the memory where the terminal lies. `image/files` has the files of Alpine that we changed: its database
+  of packages knows of our programs. The README in `image/etc/licenses` is the one in the world.
 
 ## Build
 
@@ -45,9 +60,9 @@ All changes were made on December 31, 2026 and January 1, 2027.
     cd vrchat-linux-tablet
     ./build.sh
 
-It needs clang, lld, llvm, gcc, make, bc, bison, flex, patch, curl, git and bzip2, and 4.5 GB on the disk. It fetches the
-three official sources (about 350 MB) and a C library, and writes `out/Image`, `out/busybox`, `out/lua` and the
-root file system `out/root.cpio`.
+It needs clang, lld, llvm, gcc, make, bc, bison, flex, lua, patch, curl, git and bzip2, and 4.5 GB on the disk. It fetches
+the four official sources (about 350 MB), a C library and Alpine's root file system, and writes `out/Image`, `out/busybox`,
+`out/lua`, `out/apk.real` and the root file system `out/root.cpio`.
 `SHA256SUMS` has the digests of the programs in the world. clang, lld and llvm 23.1.7 give exactly these bytes. Another
 version gives a program that does the same.
 
@@ -60,9 +75,9 @@ Some comments name files of our own build and tests that are not here.
 
 ## What is not here
 
-In the world the three programs lie in a picture of the machine's memory, taken after the kernel has started with that root
-file system. The program that takes the picture, our games and texts in the file system (they stand in `root.list` behind a
-`#`), the shader, and the tablet are separate works and not under the GPL.
+In the world the four programs lie in a picture of the machine's memory, taken after the kernel has started with that root
+file system. The program that takes the picture, our games, our own `apk` and our texts in the file system (they stand in
+`root.list` behind a `#`), the shader, and the tablet are separate works and not under the GPL.
 
 ## License
 

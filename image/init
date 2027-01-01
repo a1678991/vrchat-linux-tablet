@@ -1,21 +1,32 @@
 #!/bin/sh
 # Process 1. scrub=1 on the kernel command line zeroes free memory once, so that the saved image is small.
-export PATH=/bin HOME=/root TERM=xterm-256color LANG=C.UTF-8 LESS=-R EDITOR=vi PAGER=less ENV=/etc/shrc
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root USER=root SHELL=/bin/sh TERM=xterm-256color
+# The rest of what /etc/profile would say. To read that costs 5,000 rounds after each exit, so our shells are no login shells.
+# No LESS: git then sets its own, with which a short text does not stay in the pager.
+export LANG=C.UTF-8 LC_COLLATE=C CHARSET=UTF-8 EDITOR=vi PAGER=less ENV=/etc/shrc
 mount -t proc proc /proc
-mount -t devtmpfs dev /dev
-exec </dev/tty1 >/dev/tty1 2>&1
+# / may take half of the memory. Without a limit so may these two, and who fills two of the three stops the machine: the
+# kernel finds no memory, and nothing to end but process 1.
+mount -t devtmpfs -o size=5% dev /dev
+# For reading and writing, here and below: tmux draws on what it got as its standard input.
+exec <>/dev/tty1 >&0 2>&1
 mkdir -p /dev/pts /dev/shm
+mount -t sysfs sys /sys
 mount -t devpts pts /dev/pts
-mount -t tmpfs tmp /tmp
-hostname chill
+mount -t tmpfs -o size=25% tmp /tmp
+hostname -F /etc/hostname
+# node and others reserve far more memory than they ever use.
+echo 1 >/proc/sys/vm/overcommit_memory
+cd /root
+help hello
 if [ -n "$scrub" ]; then
     while read -r key value unit; do [ $key = MemFree: ] && free=$value; done </proc/meminfo
     mount -t tmpfs -o size=100% zero /mnt
-    dd if=/dev/zero of=/mnt/zero bs=64k count=$(((free - ${keep:-1536}) / 64)) 2>/dev/null
+    # Nothing can start while memory is full, so the file has no name and goes together with dd.
+    (rm /mnt/zero; exec dd if=/dev/zero bs=64k count=$(((free - ${keep:-3072}) / 64)) 2>/dev/null) >/mnt/zero
     umount /mnt
 fi
 unset scrub key value unit free keep
-cd /root
-help hello
-# exit in the shell starts another one.
-while :; do setsid sh -c 'exec sh -i </dev/tty1 >/dev/tty1 2>&1'; done
+# exit in the shell starts another one. Each has a session of its own (-c: with this terminal) and opens the terminal anew,
+# because the kernel hangs up on everybody who had it when a session ends.
+while :; do setsid -c sh -i <>/dev/tty1 >&0 2>&1; done

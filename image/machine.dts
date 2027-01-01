@@ -7,10 +7,10 @@
         bootargs = "console=tty1 scrub=1 panic=-1 ";
         /* Not a secret. Every start brings its own random bytes (FF 02 of lx_term.c). */
         rng-seed = [01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f 20 ];
-        linux,initrd-start = <0x0 0x81efc000>;
-        linux,initrd-end = <0x0 0x81fffe00>;
+        linux,initrd-start = <0x0 0x83d54000>;
+        linux,initrd-end = <0x0 0x83fff800>;
     };
-    memory@80000000 { device_type = "memory"; reg = <0x0 0x80000000 0x0 0x2000000>; };
+    memory@80000000 { device_type = "memory"; reg = <0x0 0x80000000 0x0 0x4000000>; };
     reserved-memory {
         #address-cells = <2>; #size-cells = <2>; ranges;
         machine@80000000 { reg = <0x0 0x80000000 0x0 0x10000>; };

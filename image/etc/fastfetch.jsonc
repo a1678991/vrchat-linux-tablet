@@ -1,0 +1,9 @@
+// In 80 columns a line has 36 places beside the picture, and a longer one would cut through it. So there is one disk, in a
+// short form, and nothing that this machine does not have.
+{
+    "modules": [
+        "title", "separator", "os", "kernel", "uptime", "packages", "shell", "terminal", "cpu", "memory",
+        { "type": "disk", "folders": "/", "format": "{size-used} / {size-total} ({size-percentage})" },
+        "locale", "break", "colors"
+    ]
+}

@@ -1,0 +1,9 @@
+package	version	licence	source
+alpine-baselayout	3.8.0-r0	GPL-2.0-only	https://gitlab.alpinelinux.org/alpine/aports/-/tree/5b1304f9d08f9bd7f8780f7d0cf47f99518b6a65/main/alpine-baselayout
+alpine-baselayout-data	3.8.0-r0	GPL-2.0-only	https://gitlab.alpinelinux.org/alpine/aports/-/tree/5b1304f9d08f9bd7f8780f7d0cf47f99518b6a65/main/alpine-baselayout
+alpine-keys	2.6-r0	MIT	https://gitlab.alpinelinux.org/alpine/aports/-/tree/b9f23becced4d7b3ccc0fa0f28530243ccd314a0/main/alpine-keys
+alpine-release	3.25.1-r0	MIT	https://gitlab.alpinelinux.org/alpine/aports/-/tree/23591324c1a3658d08c79dbf8ddda4dec89627a4/main/alpine-base
+musl	1.2.6-r9	MIT	https://gitlab.alpinelinux.org/alpine/aports/-/tree/f38c79623bcab99467ca6e99bc76a85f6bdd0ba7/main/musl
+musl-utils	1.2.6-r9	MIT AND BSD-2-Clause AND GPL-2.0-or-later	https://gitlab.alpinelinux.org/alpine/aports/-/tree/f38c79623bcab99467ca6e99bc76a85f6bdd0ba7/main/musl
+ncurses-terminfo-base	6.6_p20261114-r0	X11	https://gitlab.alpinelinux.org/alpine/aports/-/tree/ab3642382454a22a21319ef99ee271d18233b069/main/ncurses
+scanelf	1.3.11-r0	GPL-2.0-only	https://gitlab.alpinelinux.org/alpine/aports/-/tree/b52be3442ea62ff9338745ccac4792fd4c57ab46/main/pax-utils

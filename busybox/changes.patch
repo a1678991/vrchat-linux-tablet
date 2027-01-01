@@ -1,4 +1,4 @@
-These files of BusyBox 1.38.0 were changed by a1678991 between December 31, 2026 and January 1, 2027.
+These files of BusyBox 1.38.0 were changed by a1678991 between December 31, 2026 and January 2, 2027.
 SPDX-License-Identifier: GPL-2.0-only
 
   editors/vi.c
@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-2.0-only
   libbb/lineedit.c
   libbb/read_key.c
   libbb/unicode.c
+  miscutils/less.c
   procps/watch.c
   shell/ash.c
 
@@ -807,6 +808,49 @@ SPDX-License-Identifier: GPL-2.0-only
  	/* Quick abort if it is an obviously invalid char */
  	if (ucs > CONFIG_LAST_SUPPORTED_WCHAR)
  		return -1;
+--- a/miscutils/less.c
++++ b/miscutils/less.c
+@@ -1106,6 +1106,22 @@
+ 	cur_fline = 0;
+ 	max_lineno = 0;
+ 	open_file_and_read_lines();
++	if (option_mask32 & FLAG_F) {
++		/* git wants a text that fits on the screen to be printed, and nothing else.
++		 * So wait until that is known, or until somebody presses a key */
++		struct pollfd pfd[2] = { { STDIN_FILENO, POLLIN }, { kbd_fd, POLLIN } };
++		while (G.eof_error_ok > 0 && max_fline <= max_displayed_line
++		 && poll(pfd, 2, -1) > 0 && !pfd[1].revents
++		) {
++			read_lines();
++		}
++		if (G.eof_error_ok <= 0 && max_fline <= max_displayed_line) {
++			for (i = 0; i <= max_fline; i++)
++				if (i < max_fline || flines[i][0])
++					print_ascii(flines[i]);
++			less_exit();
++		}
++	}
+ #if ENABLE_FEATURE_LESS_ASK_TERMINAL
+ 	if (G.winsize_err)
+ 		printf(ESC"[999;999H" ESC"[6n");
+@@ -1837,7 +1853,7 @@
+ int less_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
+ int less_main(int argc, char **argv)
+ {
+-	char *tty_name;
++	char *tty_name, *tags;
+ 	int tty_fd;
+ 
+ 	INIT_G();
+@@ -1851,7 +1867,7 @@
+ 	getopt32(argv, "EMmN~IF"
+ 		IF_FEATURE_LESS_TRUNCATE("S")
+ 		IF_FEATURE_LESS_RAW("R")
+-		/*ignored:*/"sX"
++		/*ignored:*/"sXT:", &tags /* man of mandoc says -T FILE to a pager called less */
+ 	);
+ 	argv += optind;
+ 	num_files = argc - optind;
 --- a/procps/watch.c
 +++ b/procps/watch.c
 @@ -121,8 +121,11 @@
@@ -848,7 +892,7 @@ SPDX-License-Identifier: GPL-2.0-only
  }
  
 +/* A subshell with a trap of its own goes on after Ctrl+C. By this address the
-+ * kernel tells it from a fresh copy of this shell (lx_in_hand() in n_tty.c). */
++ * kernel tells it from a fresh copy of this shell (lx_in_hand() in lx_term.c). */
 +static void trap_handler(int signo)
 +{
 +	signal_handler(signo);

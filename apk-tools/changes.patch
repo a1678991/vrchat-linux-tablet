@@ -1,0 +1,148 @@
+These files of apk-tools 3.0.12 were changed by a1678991 between December 31, 2026 and January 2, 2027.
+SPDX-License-Identifier: GPL-2.0-only
+
+  src/atom.c
+  src/commit.c
+  src/database.c
+  src/fs_fsys.c
+  src/io.c
+
+--- a/src/atom.c
++++ b/src/atom.c
+@@ -31,7 +31,7 @@
+ void apk_atom_init(struct apk_atom_pool *atoms, struct apk_balloc *ba)
+ {
+ 	atoms->ba = ba;
+-	apk_hash_init(&atoms->hash, &atom_ops, 10000);
++	apk_hash_init(&atoms->hash, &atom_ops, 500);
+ }
+ 
+ void apk_atom_free(struct apk_atom_pool *atoms)
+--- a/src/commit.c
++++ b/src/commit.c
+@@ -7,6 +7,9 @@
+  * SPDX-License-Identifier: GPL-2.0-only
+  */
+ 
++#include <signal.h>
++#include <stdio.h>
++#include <stdlib.h>
+ #include <unistd.h>
+ #include "apk_defines.h"
+ #include "apk_database.h"
+@@ -384,6 +387,40 @@
+ 	return prog.done.packages;
+ }
+ 
++/*
++ * The links of a package lead into a file of a mirror, and several files may hold
++ * the same package. The program that started this one knows which to take, and
++ * loads it. It gets the name of every package that comes, a line each, and answers
++ * with three digits for each, or not at all: then nothing changes.
++ */
++#define ASK_FD		10
++#define ANSWER_FD	11
++char apk_mirror_file[3];	/* fs_fsys.c puts it into the links */
++
++static bool change_comes(const struct apk_change *change)
++{
++	return change->new_pkg && (change->new_pkg != change->old_pkg || change->reinstall);
++}
++
++static char *ask_for_files(const struct apk_changeset *changeset)
++{
++	FILE *ask = fdopen(ASK_FD, "w"), *answer = fdopen(ANSWER_FD, "r");
++	size_t size = 0;
++	char *files;
++
++	if (!ask || !answer) return NULL;
++	apk_array_foreach(change, changeset->changes) {
++		if (!change_comes(change)) continue;
++		fprintf(ask, "%s\n", change->new_pkg->name->name);
++		size += sizeof apk_mirror_file;
++	}
++	fclose(ask);
++	files = malloc(size + 1);
++	if (files && fread(files, 1, size, answer) != size) files = NULL;
++	fclose(answer);
++	return files;
++}
++
+ int apk_solver_commit_changeset(struct apk_database *db,
+ 				struct apk_changeset *changeset,
+ 				struct apk_dependency_array *world)
+@@ -395,6 +432,7 @@
+ 	uint64_t download_size = 0;
+ 	int64_t size_diff = 0;
+ 	int r, errors = 0, pkg_diff = 0;
++	char *files = NULL;
+ 
+ 	assert(world);
+ 	if (apk_db_check_world(db, world) != 0) {
+@@ -476,10 +514,18 @@
+ 	if (run_commit_hooks(db, PRE_COMMIT_HOOK) == -2)
+ 		return -1;
+ 
++	if (getenv("APK_ASK") && !(db->ctx->flags & APK_SIMULATE) && !(files = ask_for_files(changeset)))
++		return -1;
++	signal(SIGINT, SIG_IGN); /* an end in the middle leaves links without a database */
++
+ 	/* Go through changes */
+ 	db->indent_level = 1;
+ 	apk_progress_start(&prog.prog, out, "install", apk_progress_weight(prog.total.bytes, prog.total.packages));
+ 	apk_array_foreach(change, changeset->changes) {
++		if (files && change_comes(change)) {
++			memcpy(apk_mirror_file, files, sizeof apk_mirror_file);
++			files += sizeof apk_mirror_file;
++		}
+ 		r = change->old_pkg &&
+ 			(change->old_pkg->ipkg->broken_files ||
+ 			 change->old_pkg->ipkg->broken_script);
+--- a/src/database.c
++++ b/src/database.c
+@@ -2061,10 +2061,10 @@
+ 	apk_balloc_init(&db->ba_pkgs, sizeof(struct apk_package) * 256);
+ 	apk_balloc_init(&db->ba_deps, sizeof(struct apk_dependency) * 256);
+ 	apk_balloc_init(&db->ba_files, (sizeof(struct apk_db_file) + 32) * 256);
+-	apk_hash_init(&db->available.names, &pkg_name_hash_ops, 20000);
+-	apk_hash_init(&db->available.packages, &pkg_info_hash_ops, 10000);
+-	apk_hash_init(&db->installed.dirs, &dir_hash_ops, 20000);
+-	apk_hash_init(&db->installed.files, &file_hash_ops, 200000);
++	apk_hash_init(&db->available.names, &pkg_name_hash_ops, 500);
++	apk_hash_init(&db->available.packages, &pkg_info_hash_ops, 500);
++	apk_hash_init(&db->installed.dirs, &dir_hash_ops, 1000);
++	apk_hash_init(&db->installed.files, &file_hash_ops, 4000);
+ 	apk_atom_init(&db->atoms, &db->ctx->ba);
+ 	apk_dependency_array_init(&db->world);
+ 	apk_pkgtmpl_init(&db->overlay_tmpl, db);
+--- a/src/fs_fsys.c
++++ b/src/fs_fsys.c
+@@ -23,6 +23,8 @@
+ #define O_PATH			0
+ #endif
+ 
++extern char apk_mirror_file[3]; // commit.c: NNN of the links to /pkg/NNN in the package that comes now
++
+ #define TMPNAME_MAX		64 // ".apk." + 48 hex digits + 0
+ 
+ #define DIRFD_MAX_LOOPS		40
+@@ -595,6 +597,8 @@
+ 		}
+ 		break;
+ 	case S_IFLNK:
++		if (apk_mirror_file[0] && strncmp(link_target, "/pkg/", 5) == 0)
++			memcpy((char *) link_target + 5, apk_mirror_file, sizeof apk_mirror_file);
+ 		if (symlinkat(link_target, atfd, fn) < 0) return -errno;
+ 		if (!pkgctx.ptr) dirfd_cache_drop(APK_BLOB_STR(fi->name));
+ 		break;
+--- a/src/io.c
++++ b/src/io.c
+@@ -36,7 +36,7 @@
+ // The granularity for the file offset and istream buffer alignment synchronization.
+ #define APK_ISTREAM_ALIGN_SYNC 8
+ 
+-size_t apk_io_bufsize = 128*1024;
++size_t apk_io_bufsize = 16*1024;
+ 
+ 
+ static inline int atfd_error(int atfd)

@@ -1,4 +1,4 @@
-out/busybox and out/lua hold parts of two libraries that are not under the GPL.
+out/busybox, out/lua and out/apk.real hold parts of two libraries that are not under the GPL.
 
 musl 1.2.6    MIT, see image/etc/licenses/musl-MIT.txt. Its regular expressions are TRE, with these words of its author:
 
@@ -31,5 +31,12 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 compiler-rt 23.1.6    Apache License 2.0 with LLVM Exceptions, https://llvm.org/LICENSE.txt. Part of the LLVM Project.
+
+out/apk.real also holds two more:
+
+mbedtls 3.6.8    Apache License 2.0, or GPL-2.0 or later. Here it is taken under GPL-2.0 or later. Copyright The Mbed TLS
+Contributors.
+
+zlib 1.4    zlib License. Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler.
 
 out/lua is Lua 5.4.9, MIT, see image/etc/licenses/lua-MIT.txt, with our line editor under the GPL.

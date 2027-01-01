@@ -1,200 +1,404 @@
-# dir, nod, file, slink: what usr/gen_init_cpio of the kernel reads. A file behind a # is not in this repository.
-dir /dev 755 0 0
+# dir, nod, file, slink: what scripts/gen_init_cpio.c of the kernel reads. A file behind a # is not in this repository.
+dir /. 755 0 0
+dir /tmp 1777 0 0
+dir /sys 755 0 0
+dir /srv 755 0 0
+dir /run 755 0 0
+dir /run/lock 755 0 0
+dir /root 700 0 0
 dir /proc 755 0 0
-dir /tmp 755 0 0
+dir /opt 755 0 0
 dir /mnt 755 0 0
-dir /root 755 0 0
-dir /bin 755 0 0
-dir /etc 755 0 0
+dir /media 755 0 0
+dir /media/usb 755 0 0
+dir /media/floppy 755 0 0
+dir /media/cdrom 755 0 0
+dir /home 755 0 0
+dir /dev 755 0 0
 dir /usr 755 0 0
+dir /usr/local 755 0 0
+dir /usr/local/share 755 0 0
+dir /usr/local/lib 755 0 0
+dir /usr/local/bin 755 0 0
+dir /usr/lib 755 0 0
+file /usr/lib/os-release out/dl/alpine/x/usr/lib/os-release 644 0 0
+dir /usr/lib/sysctl.d 755 0 0
+file /usr/lib/sysctl.d/00-alpine.conf out/dl/alpine/x/usr/lib/sysctl.d/00-alpine.conf 644 0 0
+dir /usr/lib/modules-load.d 755 0 0
+dir /usr/bin 755 0 0
+file /usr/bin/ldd out/dl/musl-utils/x/usr/bin/ldd 755 0 0
+file /usr/bin/iconv out/dl/musl-utils/x/usr/bin/iconv 755 0 0
+file /usr/bin/getent out/dl/musl-utils/x/usr/bin/getent 755 0 0
+file /usr/bin/getconf out/dl/musl-utils/x/usr/bin/getconf 755 0 0
+file /usr/bin/scanelf out/dl/alpine/x/usr/bin/scanelf 755 0 0
 dir /usr/share 755 0 0
-dir /usr/share/licenses 755 0 0
+dir /usr/share/apk 755 0 0
+dir /usr/share/apk/keys 755 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-66ba20fe.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-66ba20fe.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub 644 0 0
+file /usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub out/dl/alpine/x/usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub 644 0 0
+dir /usr/share/apk/keys/x86_64 755 0 0
+slink /usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub ../alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub 777 0 0
+slink /usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub ../alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub 777 0 0
+slink /usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub ../alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub 777 0 0
+dir /usr/share/apk/keys/x86 755 0 0
+slink /usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub ../alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub 777 0 0
+slink /usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub ../alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub 777 0 0
+slink /usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub ../alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub 777 0 0
+dir /usr/share/apk/keys/s390x 755 0 0
+slink /usr/share/apk/keys/s390x/alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub ../alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub 777 0 0
+slink /usr/share/apk/keys/s390x/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub ../alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub 777 0 0
+dir /usr/share/apk/keys/riscv64 755 0 0
+slink /usr/share/apk/keys/riscv64/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub ../alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub 777 0 0
+slink /usr/share/apk/keys/riscv64/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub ../alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub 777 0 0
+dir /usr/share/apk/keys/ppc64le 755 0 0
+slink /usr/share/apk/keys/ppc64le/alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub ../alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub 777 0 0
+slink /usr/share/apk/keys/ppc64le/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub ../alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub 777 0 0
+dir /usr/share/apk/keys/mips64 755 0 0
+slink /usr/share/apk/keys/mips64/alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub ../alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub 777 0 0
+dir /usr/share/apk/keys/loongarch64 755 0 0
+slink /usr/share/apk/keys/loongarch64/alpine-devel@lists.alpinelinux.org-66ba20fe.rsa.pub ../alpine-devel@lists.alpinelinux.org-66ba20fe.rsa.pub 777 0 0
+dir /usr/share/apk/keys/armv7 755 0 0
+slink /usr/share/apk/keys/armv7/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub ../alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub 777 0 0
+slink /usr/share/apk/keys/armv7/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub ../alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub 777 0 0
+dir /usr/share/apk/keys/armhf 755 0 0
+slink /usr/share/apk/keys/armhf/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub ../alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub 777 0 0
+slink /usr/share/apk/keys/armhf/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub ../alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub 777 0 0
+dir /usr/share/apk/keys/aarch64 755 0 0
+slink /usr/share/apk/keys/aarch64/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub ../alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub 777 0 0
+slink /usr/share/apk/keys/aarch64/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub ../alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub 777 0 0
+dir /usr/share/misc 755 0 0
+dir /usr/share/udhcpc 755 0 0
+file /usr/share/udhcpc/default.script out/dl/alpine/x/usr/share/udhcpc/default.script 755 0 0
+dir /usr/sbin 755 0 0
+dir /sbin 755 0 0
+file /sbin/ldconfig out/dl/musl-utils/x/sbin/ldconfig 755 0 0
+dir /bin 755 0 0
+dir /lib 755 0 0
+dir /lib/apk 755 0 0
+dir /lib/apk/exec 755 0 0
+dir /lib/apk/db 755 0 0
+file /lib/apk/db/triggers out/dl/alpine/x/lib/apk/db/triggers 644 0 0
+file /lib/apk/db/scripts.tar.gz out/dl/alpine/x/lib/apk/db/scripts.tar.gz 644 0 0
+dir /lib/sysctl.d 755 0 0
+dir /lib/modules-load.d 755 0 0
+dir /lib/firmware 755 0 0
+slink /lib/libc.musl-riscv64.so.1 ld-musl-riscv64.so.1 777 0 0
+file /lib/ld-musl-riscv64.so.1 out/dl/musl/x/lib/ld-musl-riscv64.so.1 755 0 0
+dir /etc 755 0 0
+file /etc/shadow out/dl/alpine/x/etc/shadow 640 0 42
+slink /etc/os-release ../usr/lib/os-release 777 0 0
+file /etc/issue out/dl/alpine/x/etc/issue 644 0 0
+file /etc/alpine-release out/dl/alpine/x/etc/alpine-release 644 0 0
+dir /etc/secfixes.d 755 0 0
+file /etc/secfixes.d/alpine out/dl/alpine/x/etc/secfixes.d/alpine 644 0 0
+dir /etc/apk 755 0 0
+file /etc/apk/arch out/dl/alpine/x/etc/apk/arch 644 0 0
+dir /etc/apk/protected_paths.d 755 0 0
+dir /etc/apk/keys 755 0 0
+file /etc/apk/keys/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub out/dl/alpine/x/etc/apk/keys/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub 644 0 0
+file /etc/apk/keys/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub out/dl/alpine/x/etc/apk/keys/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub 644 0 0
+file /etc/motd out/dl/alpine/x/etc/motd 644 0 0
+dir /etc/sysctl.d 755 0 0
+dir /etc/profile.d 755 0 0
+file /etc/profile.d/color_prompt.sh.disabled out/dl/alpine/x/etc/profile.d/color_prompt.sh.disabled 644 0 0
+file /etc/profile.d/README out/dl/alpine/x/etc/profile.d/README 644 0 0
+file /etc/profile.d/20locale.sh out/dl/alpine/x/etc/profile.d/20locale.sh 644 0 0
+dir /etc/periodic 755 0 0
+dir /etc/periodic/weekly 755 0 0
+dir /etc/periodic/monthly 755 0 0
+dir /etc/periodic/hourly 755 0 0
+dir /etc/periodic/daily 755 0 0
+dir /etc/periodic/15min 755 0 0
+dir /etc/opt 755 0 0
+dir /etc/modules-load.d 755 0 0
+dir /etc/modprobe.d 755 0 0
+file /etc/modprobe.d/i386.conf out/dl/alpine/x/etc/modprobe.d/i386.conf 644 0 0
+file /etc/modprobe.d/blacklist.conf out/dl/alpine/x/etc/modprobe.d/blacklist.conf 644 0 0
+file /etc/modprobe.d/aliases.conf out/dl/alpine/x/etc/modprobe.d/aliases.conf 644 0 0
+dir /etc/crontabs 755 0 0
+file /etc/crontabs/root out/dl/alpine/x/etc/crontabs/root 600 0 0
+file /etc/securetty out/dl/alpine/x/etc/securetty 644 0 0
+dir /etc/udhcpc 755 0 0
+file /etc/udhcpc/udhcpc.conf out/dl/alpine/x/etc/udhcpc/udhcpc.conf 644 0 0
+dir /etc/network 755 0 0
+dir /etc/network/if-up.d 755 0 0
+file /etc/network/if-up.d/dad out/dl/alpine/x/etc/network/if-up.d/dad 775 0 0
+dir /etc/network/if-pre-up.d 755 0 0
+dir /etc/network/if-pre-down.d 755 0 0
+dir /etc/network/if-post-up.d 755 0 0
+dir /etc/network/if-post-down.d 755 0 0
+dir /etc/network/if-down.d 755 0 0
+dir /etc/logrotate.d 755 0 0
+file /etc/logrotate.d/acpid out/dl/alpine/x/etc/logrotate.d/acpid 644 0 0
+dir /etc/busybox-paths.d 755 0 0
+file /etc/sysctl.conf out/dl/alpine/x/etc/sysctl.conf 644 0 0
+file /etc/shells out/dl/alpine/x/etc/shells 644 0 0
+file /etc/services out/dl/alpine/x/etc/services 644 0 0
+file /etc/protocols out/dl/alpine/x/etc/protocols 644 0 0
+file /etc/profile out/dl/alpine/x/etc/profile 644 0 0
+file /etc/passwd out/dl/alpine/x/etc/passwd 644 0 0
+file /etc/nsswitch.conf out/dl/alpine/x/etc/nsswitch.conf 644 0 0
+slink /etc/mtab ../proc/mounts 777 0 0
+file /etc/modules out/dl/alpine/x/etc/modules 644 0 0
+file /etc/inittab out/dl/alpine/x/etc/inittab 644 0 0
+file /etc/hosts out/dl/alpine/x/etc/hosts 644 0 0
+file /etc/group out/dl/alpine/x/etc/group 644 0 0
+file /etc/fstab out/dl/alpine/x/etc/fstab 644 0 0
+dir /var 755 0 0
+slink /var/run ../run 777 0 0
+slink /var/lock ../run/lock 777 0 0
+dir /var/tmp 1777 0 0
+dir /var/spool 755 0 0
+slink /var/spool/mail ../mail 777 0 0
+dir /var/spool/cron 755 0 0
+slink /var/spool/cron/crontabs ../../../etc/crontabs 777 0 0
+dir /var/opt 755 0 0
+dir /var/mail 755 0 0
+dir /var/local 755 0 0
+dir /var/lib 755 0 0
+dir /var/lib/misc 755 0 0
+dir /var/empty 555 0 0
+dir /var/cache 755 0 0
+dir /var/cache/apk 755 0 0
+dir /var/cache/misc 755 0 0
+dir /var/log 755 0 0
+file /bin/busybox out/busybox 755 0 0
+file /etc/busybox-paths.d/busybox image/files/etc/busybox-paths.d/busybox 644 0 0
+dir /etc/terminfo 755 0 0
+dir /etc/terminfo/t 755 0 0
+file /etc/terminfo/t/tmux-256color image/files/etc/terminfo/t/tmux-256color 644 0 0
+dir /etc/terminfo/x 755 0 0
+file /etc/terminfo/x/xterm-256color image/files/etc/terminfo/x/xterm-256color 644 0 0
+# file /sbin/apk apk 755 0 0
+file /sbin/apk.real out/apk.real 755 0 0
+file /lib/apk/db/installed image/files/lib/apk/db/installed 644 0 0
+file /etc/apk/world image/files/etc/apk/world 644 0 0
+file /etc/apk/repositories image/files/etc/apk/repositories 644 0 0
+file /etc/hostname image/files/etc/hostname 644 0 0
+slink /usr/bin/[ /bin/busybox 777 0 0
+slink /usr/bin/[[ /bin/busybox 777 0 0
+slink /usr/sbin/add-shell /bin/busybox 777 0 0
+slink /usr/sbin/addgroup /bin/busybox 777 0 0
+slink /usr/sbin/adduser /bin/busybox 777 0 0
+slink /bin/arch /bin/busybox 777 0 0
+slink /usr/bin/ascii /bin/busybox 777 0 0
+slink /bin/ash /bin/busybox 777 0 0
+slink /usr/bin/awk /bin/busybox 777 0 0
+slink /bin/base32 /bin/busybox 777 0 0
+slink /bin/base64 /bin/busybox 777 0 0
+slink /usr/bin/basename /bin/busybox 777 0 0
+slink /usr/bin/bc /bin/busybox 777 0 0
+slink /usr/bin/bunzip2 /bin/busybox 777 0 0
+slink /usr/bin/bzcat /bin/busybox 777 0 0
+slink /usr/bin/bzip2 /bin/busybox 777 0 0
+slink /usr/bin/cal /bin/busybox 777 0 0
+slink /bin/cat /bin/busybox 777 0 0
+slink /bin/chgrp /bin/busybox 777 0 0
+slink /bin/chmod /bin/busybox 777 0 0
+slink /bin/chown /bin/busybox 777 0 0
+slink /usr/sbin/chpasswd /bin/busybox 777 0 0
+slink /usr/sbin/chroot /bin/busybox 777 0 0
+slink /usr/bin/cksum /bin/busybox 777 0 0
+slink /usr/bin/clear /bin/busybox 777 0 0
+slink /usr/bin/cmp /bin/busybox 777 0 0
+slink /usr/bin/comm /bin/busybox 777 0 0
+slink /bin/cp /bin/busybox 777 0 0
+slink /bin/cpio /bin/busybox 777 0 0
+slink /usr/bin/crc32 /bin/busybox 777 0 0
+slink /usr/bin/cryptpw /bin/busybox 777 0 0
+slink /usr/bin/cut /bin/busybox 777 0 0
+slink /bin/date /bin/busybox 777 0 0
+slink /usr/bin/dc /bin/busybox 777 0 0
+slink /bin/dd /bin/busybox 777 0 0
+slink /usr/sbin/delgroup /bin/busybox 777 0 0
+slink /usr/sbin/deluser /bin/busybox 777 0 0
+slink /bin/df /bin/busybox 777 0 0
+slink /usr/bin/diff /bin/busybox 777 0 0
+slink /usr/bin/dirname /bin/busybox 777 0 0
+slink /bin/dmesg /bin/busybox 777 0 0
+slink /usr/bin/dos2unix /bin/busybox 777 0 0
+slink /usr/bin/du /bin/busybox 777 0 0
+slink /bin/echo /bin/busybox 777 0 0
+slink /bin/ed /bin/busybox 777 0 0
+slink /bin/egrep /bin/busybox 777 0 0
+slink /usr/bin/env /bin/busybox 777 0 0
+slink /usr/bin/expand /bin/busybox 777 0 0
+slink /usr/bin/expr /bin/busybox 777 0 0
+slink /usr/bin/factor /bin/busybox 777 0 0
+slink /usr/bin/fallocate /bin/busybox 777 0 0
+slink /bin/false /bin/busybox 777 0 0
+slink /bin/fgrep /bin/busybox 777 0 0
+slink /usr/bin/find /bin/busybox 777 0 0
+slink /usr/bin/flock /bin/busybox 777 0 0
+slink /usr/bin/fold /bin/busybox 777 0 0
+slink /usr/bin/free /bin/busybox 777 0 0
+slink /bin/fsync /bin/busybox 777 0 0
+slink /usr/bin/fuser /bin/busybox 777 0 0
+slink /bin/getopt /bin/busybox 777 0 0
+slink /bin/grep /bin/busybox 777 0 0
+slink /usr/bin/groups /bin/busybox 777 0 0
+slink /bin/gunzip /bin/busybox 777 0 0
+slink /bin/gzip /bin/busybox 777 0 0
+slink /sbin/halt /bin/busybox 777 0 0
+slink /usr/bin/hd /bin/busybox 777 0 0
+slink /usr/bin/head /bin/busybox 777 0 0
+slink /usr/bin/hexdump /bin/busybox 777 0 0
+slink /usr/bin/hexedit /bin/busybox 777 0 0
+slink /bin/hostname /bin/busybox 777 0 0
+slink /usr/bin/id /bin/busybox 777 0 0
+slink /usr/bin/install /bin/busybox 777 0 0
+slink /bin/kill /bin/busybox 777 0 0
+slink /usr/bin/killall /bin/busybox 777 0 0
+slink /usr/bin/less /bin/busybox 777 0 0
+slink /bin/link /bin/busybox 777 0 0
+slink /bin/ln /bin/busybox 777 0 0
+slink /usr/bin/logname /bin/busybox 777 0 0
+slink /bin/ls /bin/busybox 777 0 0
+slink /usr/bin/lsblk /bin/busybox 777 0 0
+slink /usr/bin/lsof /bin/busybox 777 0 0
+slink /usr/bin/lzcat /bin/busybox 777 0 0
+slink /usr/bin/lzma /bin/busybox 777 0 0
+slink /usr/bin/md5sum /bin/busybox 777 0 0
+slink /bin/mkdir /bin/busybox 777 0 0
+slink /usr/bin/mkfifo /bin/busybox 777 0 0
+slink /bin/mknod /bin/busybox 777 0 0
+slink /usr/bin/mkpasswd /bin/busybox 777 0 0
+slink /bin/mktemp /bin/busybox 777 0 0
+slink /bin/more /bin/busybox 777 0 0
+slink /bin/mount /bin/busybox 777 0 0
+slink /bin/mountpoint /bin/busybox 777 0 0
+slink /bin/mv /bin/busybox 777 0 0
+slink /bin/nice /bin/busybox 777 0 0
+slink /usr/bin/nl /bin/busybox 777 0 0
+slink /usr/bin/nohup /bin/busybox 777 0 0
+slink /usr/sbin/nologin /bin/busybox 777 0 0
+slink /usr/bin/nproc /bin/busybox 777 0 0
+slink /usr/bin/od /bin/busybox 777 0 0
+slink /usr/bin/passwd /bin/busybox 777 0 0
+slink /usr/bin/paste /bin/busybox 777 0 0
+slink /usr/bin/patch /bin/busybox 777 0 0
+slink /usr/bin/pgrep /bin/busybox 777 0 0
+slink /bin/pidof /bin/busybox 777 0 0
+slink /usr/bin/pkill /bin/busybox 777 0 0
+slink /usr/bin/pmap /bin/busybox 777 0 0
+slink /sbin/poweroff /bin/busybox 777 0 0
+slink /bin/printenv /bin/busybox 777 0 0
+slink /usr/bin/printf /bin/busybox 777 0 0
+slink /bin/ps /bin/busybox 777 0 0
+slink /usr/bin/pstree /bin/busybox 777 0 0
+slink /bin/pwd /bin/busybox 777 0 0
+slink /usr/bin/pwdx /bin/busybox 777 0 0
+slink /usr/bin/readlink /bin/busybox 777 0 0
+slink /usr/bin/realpath /bin/busybox 777 0 0
+slink /sbin/reboot /bin/busybox 777 0 0
+slink /usr/sbin/remove-shell /bin/busybox 777 0 0
+slink /usr/bin/renice /bin/busybox 777 0 0
+slink /usr/bin/reset /bin/busybox 777 0 0
+slink /usr/bin/resize /bin/busybox 777 0 0
+slink /bin/rev /bin/busybox 777 0 0
+slink /bin/rm /bin/busybox 777 0 0
+slink /bin/rmdir /bin/busybox 777 0 0
+slink /bin/run-parts /bin/busybox 777 0 0
+slink /bin/sed /bin/busybox 777 0 0
+slink /usr/bin/seq /bin/busybox 777 0 0
+slink /usr/bin/setsid /bin/busybox 777 0 0
+slink /bin/sh /bin/busybox 777 0 0
+slink /usr/bin/sha1sum /bin/busybox 777 0 0
+slink /usr/bin/sha256sum /bin/busybox 777 0 0
+slink /usr/bin/sha384sum /bin/busybox 777 0 0
+slink /usr/bin/sha3sum /bin/busybox 777 0 0
+slink /usr/bin/sha512sum /bin/busybox 777 0 0
+slink /usr/bin/shred /bin/busybox 777 0 0
+slink /usr/bin/shuf /bin/busybox 777 0 0
+slink /bin/sleep /bin/busybox 777 0 0
+slink /usr/bin/sort /bin/busybox 777 0 0
+slink /usr/bin/split /bin/busybox 777 0 0
+slink /bin/stat /bin/busybox 777 0 0
+slink /usr/bin/strings /bin/busybox 777 0 0
+slink /bin/stty /bin/busybox 777 0 0
+slink /bin/su /bin/busybox 777 0 0
+slink /usr/bin/sum /bin/busybox 777 0 0
+slink /bin/sync /bin/busybox 777 0 0
+slink /sbin/sysctl /bin/busybox 777 0 0
+slink /usr/bin/tac /bin/busybox 777 0 0
+slink /usr/bin/tail /bin/busybox 777 0 0
+slink /bin/tar /bin/busybox 777 0 0
+slink /usr/bin/tee /bin/busybox 777 0 0
+slink /usr/bin/test /bin/busybox 777 0 0
+slink /usr/bin/time /bin/busybox 777 0 0
+slink /usr/bin/timeout /bin/busybox 777 0 0
+slink /usr/bin/top /bin/busybox 777 0 0
+slink /bin/touch /bin/busybox 777 0 0
+slink /usr/bin/tr /bin/busybox 777 0 0
+slink /usr/bin/tree /bin/busybox 777 0 0
+slink /bin/true /bin/busybox 777 0 0
+slink /usr/bin/truncate /bin/busybox 777 0 0
+slink /usr/bin/ts /bin/busybox 777 0 0
+slink /usr/bin/tsort /bin/busybox 777 0 0
+slink /usr/bin/tty /bin/busybox 777 0 0
+slink /bin/umount /bin/busybox 777 0 0
+slink /bin/uname /bin/busybox 777 0 0
+slink /usr/bin/unexpand /bin/busybox 777 0 0
+slink /usr/bin/uniq /bin/busybox 777 0 0
+slink /usr/bin/unix2dos /bin/busybox 777 0 0
+slink /usr/bin/unlink /bin/busybox 777 0 0
+slink /usr/bin/unlzma /bin/busybox 777 0 0
+slink /usr/bin/unxz /bin/busybox 777 0 0
+slink /usr/bin/unzip /bin/busybox 777 0 0
+slink /usr/bin/uptime /bin/busybox 777 0 0
+slink /bin/usleep /bin/busybox 777 0 0
+slink /usr/bin/uudecode /bin/busybox 777 0 0
+slink /usr/bin/uuencode /bin/busybox 777 0 0
+slink /usr/bin/uuidgen /bin/busybox 777 0 0
+slink /bin/vi /bin/busybox 777 0 0
+slink /bin/vmstat /bin/busybox 777 0 0
+slink /bin/watch /bin/busybox 777 0 0
+slink /usr/bin/wc /bin/busybox 777 0 0
+slink /usr/bin/which /bin/busybox 777 0 0
+slink /usr/bin/whoami /bin/busybox 777 0 0
+slink /usr/bin/xargs /bin/busybox 777 0 0
+slink /usr/bin/xxd /bin/busybox 777 0 0
+slink /usr/bin/xz /bin/busybox 777 0 0
+slink /usr/bin/xzcat /bin/busybox 777 0 0
+slink /usr/bin/yes /bin/busybox 777 0 0
+slink /bin/zcat /bin/busybox 777 0 0
 nod /dev/console 600 0 0 c 5 1
 file /init image/init 755 0 0
-file /bin/busybox out/busybox 755 0 0
-slink /bin/[ busybox 777 0 0
-slink /bin/[[ busybox 777 0 0
-slink /bin/arch busybox 777 0 0
-slink /bin/ascii busybox 777 0 0
-slink /bin/ash busybox 777 0 0
-slink /bin/awk busybox 777 0 0
-slink /bin/base32 busybox 777 0 0
-slink /bin/base64 busybox 777 0 0
-slink /bin/basename busybox 777 0 0
-slink /bin/bc busybox 777 0 0
-slink /bin/bunzip2 busybox 777 0 0
-slink /bin/bzcat busybox 777 0 0
-slink /bin/bzip2 busybox 777 0 0
-slink /bin/cal busybox 777 0 0
-slink /bin/cat busybox 777 0 0
-slink /bin/chgrp busybox 777 0 0
-slink /bin/chmod busybox 777 0 0
-slink /bin/chown busybox 777 0 0
-slink /bin/chroot busybox 777 0 0
-slink /bin/cksum busybox 777 0 0
-slink /bin/clear busybox 777 0 0
-slink /bin/cmp busybox 777 0 0
-slink /bin/comm busybox 777 0 0
-slink /bin/cp busybox 777 0 0
-slink /bin/cpio busybox 777 0 0
-slink /bin/crc32 busybox 777 0 0
-slink /bin/cut busybox 777 0 0
-slink /bin/date busybox 777 0 0
-slink /bin/dc busybox 777 0 0
-slink /bin/dd busybox 777 0 0
-slink /bin/df busybox 777 0 0
-slink /bin/diff busybox 777 0 0
-slink /bin/dirname busybox 777 0 0
-slink /bin/dmesg busybox 777 0 0
-slink /bin/du busybox 777 0 0
-slink /bin/echo busybox 777 0 0
-slink /bin/ed busybox 777 0 0
-slink /bin/egrep busybox 777 0 0
-slink /bin/env busybox 777 0 0
-slink /bin/expand busybox 777 0 0
-slink /bin/expr busybox 777 0 0
-slink /bin/factor busybox 777 0 0
-slink /bin/fallocate busybox 777 0 0
-slink /bin/false busybox 777 0 0
-slink /bin/fgrep busybox 777 0 0
-slink /bin/find busybox 777 0 0
-slink /bin/flock busybox 777 0 0
-slink /bin/fold busybox 777 0 0
-slink /bin/free busybox 777 0 0
-slink /bin/fsync busybox 777 0 0
-slink /bin/fuser busybox 777 0 0
-slink /bin/getopt busybox 777 0 0
-slink /bin/grep busybox 777 0 0
-slink /bin/groups busybox 777 0 0
-slink /bin/gunzip busybox 777 0 0
-slink /bin/gzip busybox 777 0 0
-slink /bin/halt busybox 777 0 0
-slink /bin/hd busybox 777 0 0
-slink /bin/head busybox 777 0 0
-slink /bin/hexdump busybox 777 0 0
-slink /bin/hexedit busybox 777 0 0
-slink /bin/hostname busybox 777 0 0
-slink /bin/id busybox 777 0 0
-slink /bin/install busybox 777 0 0
-slink /bin/kill busybox 777 0 0
-slink /bin/killall busybox 777 0 0
-slink /bin/less busybox 777 0 0
-slink /bin/link busybox 777 0 0
-slink /bin/ln busybox 777 0 0
-slink /bin/logname busybox 777 0 0
-slink /bin/ls busybox 777 0 0
-slink /bin/lsof busybox 777 0 0
-slink /bin/lzcat busybox 777 0 0
-slink /bin/lzma busybox 777 0 0
-slink /bin/md5sum busybox 777 0 0
-slink /bin/mkdir busybox 777 0 0
-slink /bin/mkfifo busybox 777 0 0
-slink /bin/mknod busybox 777 0 0
-slink /bin/mktemp busybox 777 0 0
-slink /bin/more busybox 777 0 0
-slink /bin/mount busybox 777 0 0
-slink /bin/mv busybox 777 0 0
-slink /bin/nice busybox 777 0 0
-slink /bin/nl busybox 777 0 0
-slink /bin/nohup busybox 777 0 0
-slink /bin/nproc busybox 777 0 0
-slink /bin/od busybox 777 0 0
-slink /bin/paste busybox 777 0 0
-slink /bin/patch busybox 777 0 0
-slink /bin/pgrep busybox 777 0 0
-slink /bin/pidof busybox 777 0 0
-slink /bin/pkill busybox 777 0 0
-slink /bin/pmap busybox 777 0 0
-slink /bin/poweroff busybox 777 0 0
-slink /bin/printenv busybox 777 0 0
-slink /bin/printf busybox 777 0 0
-slink /bin/ps busybox 777 0 0
-slink /bin/pstree busybox 777 0 0
-slink /bin/pwd busybox 777 0 0
-slink /bin/pwdx busybox 777 0 0
-slink /bin/readlink busybox 777 0 0
-slink /bin/realpath busybox 777 0 0
-slink /bin/reboot busybox 777 0 0
-slink /bin/renice busybox 777 0 0
-slink /bin/reset busybox 777 0 0
-slink /bin/resize busybox 777 0 0
-slink /bin/rev busybox 777 0 0
-slink /bin/rm busybox 777 0 0
-slink /bin/rmdir busybox 777 0 0
-slink /bin/sed busybox 777 0 0
-slink /bin/seq busybox 777 0 0
-slink /bin/setsid busybox 777 0 0
-slink /bin/sh busybox 777 0 0
-slink /bin/sha1sum busybox 777 0 0
-slink /bin/sha256sum busybox 777 0 0
-slink /bin/sha384sum busybox 777 0 0
-slink /bin/sha3sum busybox 777 0 0
-slink /bin/sha512sum busybox 777 0 0
-slink /bin/shred busybox 777 0 0
-slink /bin/shuf busybox 777 0 0
-slink /bin/sleep busybox 777 0 0
-slink /bin/sort busybox 777 0 0
-slink /bin/split busybox 777 0 0
-slink /bin/stat busybox 777 0 0
-slink /bin/strings busybox 777 0 0
-slink /bin/stty busybox 777 0 0
-slink /bin/sum busybox 777 0 0
-slink /bin/sync busybox 777 0 0
-slink /bin/sysctl busybox 777 0 0
-slink /bin/tac busybox 777 0 0
-slink /bin/tail busybox 777 0 0
-slink /bin/tar busybox 777 0 0
-slink /bin/tee busybox 777 0 0
-slink /bin/test busybox 777 0 0
-slink /bin/time busybox 777 0 0
-slink /bin/timeout busybox 777 0 0
-slink /bin/top busybox 777 0 0
-slink /bin/touch busybox 777 0 0
-slink /bin/tr busybox 777 0 0
-slink /bin/tree busybox 777 0 0
-slink /bin/true busybox 777 0 0
-slink /bin/truncate busybox 777 0 0
-slink /bin/ts busybox 777 0 0
-slink /bin/tsort busybox 777 0 0
-slink /bin/tty busybox 777 0 0
-slink /bin/umount busybox 777 0 0
-slink /bin/uname busybox 777 0 0
-slink /bin/unexpand busybox 777 0 0
-slink /bin/uniq busybox 777 0 0
-slink /bin/unlink busybox 777 0 0
-slink /bin/unlzma busybox 777 0 0
-slink /bin/unxz busybox 777 0 0
-slink /bin/unzip busybox 777 0 0
-slink /bin/uptime busybox 777 0 0
-slink /bin/usleep busybox 777 0 0
-slink /bin/uudecode busybox 777 0 0
-slink /bin/uuencode busybox 777 0 0
-slink /bin/uuidgen busybox 777 0 0
-slink /bin/vi busybox 777 0 0
-slink /bin/vmstat busybox 777 0 0
-slink /bin/watch busybox 777 0 0
-slink /bin/wc busybox 777 0 0
-slink /bin/which busybox 777 0 0
-slink /bin/whoami busybox 777 0 0
-slink /bin/xargs busybox 777 0 0
-slink /bin/xxd busybox 777 0 0
-slink /bin/xz busybox 777 0 0
-slink /bin/xzcat busybox 777 0 0
-slink /bin/yes busybox 777 0 0
-slink /bin/zcat busybox 777 0 0
-file /bin/lua out/lua 755 0 0
-# file /bin/2048 2048 755 0 0
-# file /bin/clock clock 755 0 0
-# file /bin/mandel mandel 755 0 0
-# file /bin/snake snake 755 0 0
-# file /bin/help help 755 0 0
-file /etc/passwd image/etc/passwd 644 0 0
-file /etc/group image/etc/group 644 0 0
+dir /pkg 755 0 0
+file /etc/apk/keys/chill-alpine.rsa.pub image/chill-alpine.rsa.pub 644 0 0
+file /usr/local/bin/lua out/lua 755 0 0
+# file /usr/local/bin/2048 2048 755 0 0
+# file /usr/local/bin/clock clock 755 0 0
+# file /usr/local/bin/mandel mandel 755 0 0
+# file /usr/local/bin/snake snake 755 0 0
+# file /usr/local/bin/help help 755 0 0
 file /etc/shrc image/etc/shrc 644 0 0
+file /etc/tmux.conf image/etc/tmux.conf 644 0 0
+dir /etc/fastfetch 755 0 0
+file /etc/fastfetch/config.jsonc image/etc/fastfetch.jsonc 644 0 0
 # file /root/hello.txt image/etc/home/hello.txt 644 0 0
 # file /root/primes.lua image/etc/home/primes.lua 644 0 0
+dir /usr/share/licenses 755 0 0
+file /usr/share/licenses/README image/etc/licenses/README 644 0 0
 file /usr/share/licenses/font-OFL-1.1.txt image/etc/licenses/font-OFL-1.1.txt 644 0 0
 file /usr/share/licenses/lua-MIT.txt image/etc/licenses/lua-MIT.txt 644 0 0
+file /usr/share/licenses/musl-BSD.txt image/etc/licenses/musl-BSD.txt 644 0 0
 file /usr/share/licenses/musl-MIT.txt image/etc/licenses/musl-MIT.txt 644 0 0
-file /usr/share/licenses/README image/etc/licenses/README 644 0 0
+file /usr/share/licenses/ncurses-X11.txt image/etc/licenses/ncurses-X11.txt 644 0 0
 file /usr/share/licenses/GPL-2.0.txt LICENSE 644 0 0
