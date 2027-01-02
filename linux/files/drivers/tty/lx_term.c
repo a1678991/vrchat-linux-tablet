@@ -25,6 +25,7 @@
 #include <linux/irqdomain.h>
 #include <linux/kernel.h>
 #include <linux/lx_disk.h>
+#include <linux/lx_work.h>
 #include <linux/module.h>
 #include <linux/percpu.h>
 #include <linux/random.h>
@@ -52,6 +53,7 @@
 
 static struct lx_term term;
 unsigned int lx_reads;
+u64 lx_slept;
 static struct tty_port port;
 static struct tty_driver *driver;
 
@@ -249,7 +251,8 @@ static u16 new_size;
 static bool escape;		/* the program is looking at an Escape */
 static u8 waited;		/* how it waited at the last look: 1 in line mode, 2 raw, 0 not */
 static unsigned int reads;	/* lx_reads at the last look, */
-static unsigned long since;	/* and when it last changed */
+static u64 since;		/* and when it last changed, lx_work() */
+static u64 look;		/* when to look again at the earliest, lx_work() */
 
 static void lx_size_work(struct work_struct *w)
 {
@@ -332,23 +335,34 @@ static void lx_keys(void);
  */
 static void lx_escape_timer(struct timer_list *timer)
 {
-	struct tty_struct *tty = tty_port_tty_get(&port);
-	u8 waits = !tty || tty->termios.c_lflag & ICANON ? 1 :
-		   waitqueue_active(&tty->read_wait) && !work_busy(&port.buf.work) ? 2 : 0;
-	bool go = waits && waits == waited; /* an editor that just left line mode has to wait twice too */
+	struct tty_struct *tty;
+	u64 now = lx_work();
+	u8 waits;
+	bool go;
+
+	if (now < look) {
+		mod_timer(timer, jiffies + 1 + usecs_to_jiffies(look - now));
+		return;
+	}
+	tty = tty_port_tty_get(&port);
+	waits = !tty || tty->termios.c_lflag & ICANON ? 1 :
+		waitqueue_active(&tty->read_wait) && !work_busy(&port.buf.work) ? 2 : 0;
+	go = waits && waits == waited; /* an editor that just left line mode has to wait twice too */
 
 	tty_kref_put(tty);
 	if (reads != lx_reads) {
 		reads = lx_reads;
-		since = jiffies;
-	} else if (time_after(jiffies, since + 3 * HZ / 10))
+		since = now;
+	} else if (now > since + 300000)
 		go = true;
 	waited = waits;
 	if (go) {
 		escape = false;
 		lx_keys();
-	} else
+	} else {
+		look = now + (waits ? 60000 : 5000);
 		mod_timer(timer, jiffies + (waits ? 7 : 1));
+	}
 }
 static DEFINE_TIMER(escape_timer, lx_escape_timer);
 
@@ -400,7 +414,8 @@ static void lx_keys(void)
 			c = 27;
 			escape = true;
 			waited = 0;
-			since = jiffies;
+			since = lx_work();
+			look = since + 5000;
 			mod_timer(&escape_timer, jiffies + 1);
 		}
 		out[k++] = c;

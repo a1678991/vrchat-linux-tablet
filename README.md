@@ -33,11 +33,13 @@ All changes were made between December 31, 2026 and January 2, 2027.
   `lx_float.h` finish the floating point instructions that the processor does not know. `lx_recompose.h` is the output of
   the kernel's own `gen_ucs_recompose_table.py --full`. `lx_width.h` says how wide a character is, for all the programs here.
   `lx_disk.c` shows files that the world downloads as disks, and `fs/erofs/lx_erofs.c` runs programs from them without a copy.
-  `Kconfig.lx` has the options.
+  `include/linux/lx_work.h` measures how much the machine has done, whatever the clock says. `Kconfig.lx` has the options.
 - **`linux/changes.patch`** changes to files of the kernel. It calls the floating point code from the trap handler, lets the
   shell hear Ctrl+C, drops a Ctrl+Z that would stop a program before it has begun, hands a key at once to the program that waits for it, and seeds the random generator once. In EROFS it
   calls `lx_erofs.c`, and a directory's last name ends where the directory ends, whatever lies behind it in memory. A mount
   first waits for the download and then begins. Ctrl+C ends a program that waits until another one has opened the same disk.
+  The clock follows the one on the wall on a slow machine, so the idle loop measures how long it slept, and the scheduler shares
+  out work in place of time.
 - **`linux/*.config`** the settings. They come on top of the kernel's own `tinyconfig`.
 - **`busybox/changes.patch`** UTF-8 and wide characters in `vi`, how the shell hears Ctrl+C and survives it at any
   moment, for which every call of `malloc()` goes through `shell/ash.c`, how its line editor handles wide characters, and the

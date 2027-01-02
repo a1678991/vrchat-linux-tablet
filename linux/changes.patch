@@ -1,10 +1,12 @@
 These files of Linux 7.4 were changed by a1678991 between December 31, 2026 and January 2, 2027.
 SPDX-License-Identifier: GPL-2.0-only
 
+  arch/riscv/kernel/process.c
   arch/riscv/kernel/traps.c
   arch/riscv/mm/cacheflush.c
   block/bdev.c
   drivers/char/random.c
+  drivers/clocksource/timer-riscv.c
   drivers/tty/Kconfig
   drivers/tty/Makefile
   drivers/tty/n_tty.c
@@ -18,7 +20,33 @@ SPDX-License-Identifier: GPL-2.0-only
   fs/erofs/super.c
   include/linux/tty.h
   include/linux/tty_buffer.h
+  kernel/sched/fair.c
 
+--- a/arch/riscv/kernel/process.c
++++ b/arch/riscv/kernel/process.c
+@@ -9,6 +9,7 @@
+ 
+ #include <linux/bitfield.h>
+ #include <linux/cpu.h>
++#include <linux/lx_work.h>
+ #include <linux/kernel.h>
+ #include <linux/sched.h>
+ #include <linux/sched/debug.h>
+@@ -44,7 +45,14 @@
+ 
+ void noinstr arch_cpu_idle(void)
+ {
++#ifdef CONFIG_LX_TERM
++	u64 begin = get_cycles();
++
++	cpu_do_idle();
++	lx_slept += get_cycles() - begin;
++#else
+ 	cpu_do_idle();
++#endif
+ }
+ 
+ int set_unalign_ctl(struct task_struct *tsk, unsigned int val)
 --- a/arch/riscv/kernel/traps.c
 +++ b/arch/riscv/kernel/traps.c
 @@ -167,6 +167,8 @@
@@ -83,6 +111,26 @@ SPDX-License-Identifier: GPL-2.0-only
  		queue_delayed_work(system_dfl_wq, &next_reseed, crng_reseed_interval());
  
  	extract_entropy(key, sizeof(key));
+--- a/drivers/clocksource/timer-riscv.c
++++ b/drivers/clocksource/timer-riscv.c
+@@ -19,6 +19,7 @@
+ #include <linux/irqdomain.h>
+ #include <linux/module.h>
+ #include <linux/sched_clock.h>
++#include <linux/lx_work.h>
+ #include <linux/io-64-nonatomic-lo-hi.h>
+ #include <linux/interrupt.h>
+ #include <linux/of_irq.h>
+@@ -89,6 +90,9 @@
+ 
+ static u64 notrace riscv_sched_clock(void)
+ {
++	/* The scheduler shares out work and not time on the wall, see lx_work() */
++	if (IS_ENABLED(CONFIG_LX_TERM))
++		return lx_work();
+ 	return get_cycles64();
+ }
+ 
 --- a/drivers/tty/Kconfig
 +++ b/drivers/tty/Kconfig
 @@ -384,6 +384,8 @@
@@ -489,3 +537,59 @@ SPDX-License-Identifier: GPL-2.0-only
  	struct tty_buffer *tail;	/* Active buffer */
  };
  
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -1348,6 +1348,24 @@
+ 
+ static inline void account_mm_sched(struct rq *rq, struct task_struct *p, s64 delta_exec);
+ 
++#ifdef CONFIG_LX_TERM
++/*
++ * The scheduler's clock counts work (lx_work()). What a program is told about its
++ * processor time is on the wall, like everything else that it can measure.
++ */
++static u64 lx_began;
++
++static s64 lx_ran(void)
++{
++	u64 then = lx_began;
++
++	lx_began = get_cycles();
++	return (lx_began - then) * NSEC_PER_USEC;
++}
++#else
++#define lx_ran() delta_exec
++#endif
++
+ static s64 update_se(struct rq *rq, struct sched_entity *se)
+ {
+ 	u64 now = rq_clock_task(rq);
+@@ -1360,15 +1378,16 @@
+ 	se->exec_start = now;
+ 	if (entity_is_task(se)) {
+ 		struct task_struct *running = rq->curr;
++		s64 ran = lx_ran();
+ 		/*
+ 		 * If se is a task, we account the time against the running
+ 		 * task, as w/ proxy-exec they may not be the same.
+ 		 */
+ 		running->se.exec_start = now;
+-		running->se.sum_exec_runtime += delta_exec;
++		running->se.sum_exec_runtime += ran;
+ 
+ 		trace_sched_stat_runtime(running, delta_exec);
+-		account_group_exec_runtime(running, delta_exec);
++		account_group_exec_runtime(running, ran);
+ 		account_mm_sched(rq, running, delta_exec);
+ 
+ 		cgroup_account_cputime(running, delta_exec);
+@@ -2349,6 +2368,9 @@
+ 	 * We are starting a new run period:
+ 	 */
+ 	se->exec_start = rq_clock_task(rq_of(cfs_rq));
++#ifdef CONFIG_LX_TERM
++	lx_began = get_cycles();
++#endif
+ }
+ 
+ /* Check sched_smt_active before calling this to avoid overheads in fastpaths */
