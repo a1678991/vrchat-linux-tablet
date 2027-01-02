@@ -4,6 +4,17 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/r
 # The rest of what /etc/profile would say. To read that costs 5,000 rounds after each exit, so our shells are no login shells.
 # No LESS: git then sets its own, with which a short text does not stay in the pager.
 export LANG=C.UTF-8 LC_COLLATE=C CHARSET=UTF-8 EDITOR=vi PAGER=less ENV=/etc/shrc
+# exit in the shell starts another one. Each has a session of its own (-c: with this terminal) and opens the terminal anew,
+# because the kernel hangs up on everybody who had it when a session ends.
+# If process 1 ends, the machine stops. So it catches Ctrl+C and does nothing: a caught signal is an ordinary one again in the
+# programs it starts, and an ignored one (trap '') would stay ignored in every shell. Whatever else ends this script, as a
+# fork that finds no room does, begins it again at this place.
+shells() {
+    trap : INT
+    trap 'exec /init again' EXIT
+    while :; do setsid -c sh -i <>/dev/tty1 >&0 2>&1; done
+}
+[ "$1" != again ] || shells
 mount -t proc proc /proc
 # / may take half of the memory. Without a limit so may these two, and who fills two of the three stops the machine: the
 # kernel finds no memory, and nothing to end but process 1.
@@ -15,6 +26,7 @@ mount -t sysfs sys /sys
 mount -t devpts pts /dev/pts
 mount -t tmpfs -o size=25% tmp /tmp
 hostname -F /etc/hostname
+ip link set lo up # the whole network
 # node and others reserve far more memory than they ever use.
 echo 1 >/proc/sys/vm/overcommit_memory
 cd /root
@@ -27,6 +39,4 @@ if [ -n "$scrub" ]; then
     umount /mnt
 fi
 unset scrub key value unit free keep
-# exit in the shell starts another one. Each has a session of its own (-c: with this terminal) and opens the terminal anew,
-# because the kernel hangs up on everybody who had it when a session ends.
-while :; do setsid -c sh -i <>/dev/tty1 >&0 2>&1; done
+shells

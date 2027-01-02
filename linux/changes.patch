@@ -124,16 +124,19 @@ SPDX-License-Identifier: GPL-2.0-only
  	space = tty_write_room(tty);
  	if (space == 0)
  		return 0;
-@@ -1045,6 +1051,8 @@
+@@ -1045,7 +1051,10 @@
  {
  	struct pid *tty_pgrp = tty_get_pgrp(tty);
  	if (tty_pgrp) {
+-		kill_pgrp(tty_pgrp, sig, 1);
 +		if (sig == SIGINT)
 +			lx_tell_shell(tty, tty_pgrp);
- 		kill_pgrp(tty_pgrp, sig, 1);
++		if (sig != SIGTSTP || !lx_begins(tty_pgrp))
++			kill_pgrp(tty_pgrp, sig, 1);
  		put_pid(tty_pgrp);
  	}
-@@ -2296,6 +2304,7 @@
+ }
+@@ -2296,6 +2305,7 @@
  
  	if (kb - kbuf)
  		retval = kb - kbuf;
@@ -198,13 +201,26 @@ SPDX-License-Identifier: GPL-2.0-only
  
 --- a/drivers/tty/tty_jobctrl.c
 +++ b/drivers/tty/tty_jobctrl.c
-@@ -521,6 +521,9 @@
+@@ -492,6 +492,7 @@
+  */
+ static int tiocspgrp(struct tty_struct *tty, struct tty_struct *real_tty, pid_t __user *p)
+ {
++	struct task_struct *shell;
+ 	struct pid *pgrp;
+ 	pid_t pgrp_nr;
+ 	int retval = tty_check_change(real_tty);
+@@ -521,6 +522,14 @@
  
  	put_pid(real_tty->ctrl.pgrp);
  	real_tty->ctrl.pgrp = get_pid(pgrp);
-+	/* A job does this for itself while the shell waits, or the shell does it for the job. */
++	/*
++	 * A job does this for itself while the shell waits, or the shell does it for the job.
++	 * A shell does it for itself too, and who started it waits for it. That is a shell
++	 * only in the same session: behind the first one stands process 1, or telnetd.
++	 */
++	shell = task_pgrp(current) == pgrp ? rcu_dereference(current->real_parent) : current;
 +	put_pid(real_tty->ctrl.shell);
-+	real_tty->ctrl.shell = get_pid(task_tgid(task_pgrp(current) == pgrp ? rcu_dereference(current->real_parent) : current));
++	real_tty->ctrl.shell = task_session(shell) == real_tty->ctrl.session ? get_pid(task_tgid(shell)) : NULL;
  
  	return 0;
  }

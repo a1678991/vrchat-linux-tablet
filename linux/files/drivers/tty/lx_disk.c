@@ -10,9 +10,17 @@
  * Number 1000 is the index. It has window 1 for itself, and a new one comes
  * under the same number. So it is asked for whenever nobody has it open.
  *
+ * Number 1001 is a file from the internet (guest/fetch.c). Which one, somebody
+ * writes before into /sys/module/lx_disk/parameters/address. An empty line leaves
+ * it to the person at the tablet, who has to allow each of them. It is asked for
+ * like the index, and goes as soon as nobody has it open. The view shows the
+ * address only as long as the question stands there, because its words may get
+ * other work one day. So the question goes with its answer, which operation 3 says.
+ *
  * The question is a word in the terminal's header, which the world reads anyway:
  *   serial << 24 | operation << 20 | window << 16 | N
- *                                       1 show N there, 2 the window is free
+ *                                       1 show N there, 2 the window is free,
+ *                                       3 nothing is asked any more (only 1001)
  * The answer is a frame among the keys (lx_term.c), FF 04 and then
  *   window, status, pages of 4 KiB (3 bytes), serial
  * A file that did not come leaves the one before it in the window.
@@ -37,11 +45,13 @@
 
 #define LXD_MAJOR	240	/* for local use */
 #define INDEX		1000
+#define ADDRESS		1001
 #define WINDOWS		4	/* 1 for the index, 2 to 4 for the rest */
 #define WINDOW_SIZE	SZ_128M
 #define WINDOW(n)	(0x80000000ull + (u64)(n) * WINDOW_SIZE)
 #define SHOW		1
 #define FREE		2
+#define DONE		3
 #define LXD_STALE	_IO('L', 1)	/* guest/apk/mirror.h has it too */
 
 struct lx_disk {
@@ -105,13 +115,18 @@ static void ask(unsigned int op, unsigned int window, unsigned int file)
 	lx_term_ask((u32)serial << 24 | op << 20 | window << 16 | file);
 }
 
+static bool lxd_used(unsigned int n)
+{
+	return windows[n].disk && windows[n].disk->users;
+}
+
 /* Its own, an empty one, or else the one whose file nobody has used for longest. */
 static unsigned int lxd_window(struct lx_disk *d)
 {
 	unsigned int n, best = 0;
 
 	if (d->file == INDEX)
-		return 1;
+		return lxd_used(1) && windows[1].disk != d ? 0 : 1;
 	if (d->window)
 		return d->window; /* it is stale */
 	for (n = 2; n <= WINDOWS; n++) {
@@ -120,6 +135,9 @@ static unsigned int lxd_window(struct lx_disk *d)
 		if (!windows[n].disk->users && (!best || time_before(windows[n].used, windows[best].used)))
 			best = n;
 	}
+	/* One from the internet does not stay. It may borrow the place of an index that nobody reads. */
+	if (!best && d->file == ADDRESS && !lxd_used(1))
+		best = 1;
 	return best;
 }
 
@@ -130,6 +148,22 @@ static void lxd_put(unsigned int n, struct lx_disk *d)
 	windows[n].disk = d;
 	if (d)
 		d->window = n;
+}
+
+/*
+ * A file from the internet that nobody reads any more goes. Not while a question
+ * is open, for there is only one word to ask with. Then it goes after that one.
+ */
+static void lxd_leave(void)
+{
+	unsigned int n;
+
+	for (n = 1; n <= WINDOWS && !asked; n++) {
+		if (!windows[n].disk || windows[n].disk->file != ADDRESS || lxd_used(n))
+			continue;
+		ask(FREE, n, ADDRESS);
+		lxd_put(n, NULL);
+	}
 }
 
 /* Gets the file into a window. Gives the lock back while it waits for the world. */
@@ -160,6 +194,8 @@ static int lxd_fetch(struct lx_disk *d)
 		lxd_put(n, NULL);
 		return ret;
 	}
+	if (d->file == ADDRESS)
+		ask(DONE, n, d->file);
 	if (answer[1])
 		return answer[1] < ARRAY_SIZE(errors) ? errors[answer[1]] : -EIO;
 
@@ -184,7 +220,7 @@ static int lxd_open(struct gendisk *gd, blk_mode_t mode)
 	int ret = mode & BLK_OPEN_WRITE ? -EROFS : 0;
 
 	mutex_lock(&lock);
-	fresh = (d->file != INDEX && !d->stale) || d->users;
+	fresh = (d->file < INDEX && !d->stale) || d->users;
 	d->users++;
 	d->tried = true;
 	/* The block layer lets one process at a time in here for the same disk. */
@@ -199,6 +235,7 @@ static int lxd_open(struct gendisk *gd, blk_mode_t mode)
 	}
 	if (ret)
 		d->users--;
+	lxd_leave();
 	mutex_unlock(&lock);
 	return ret;
 }
@@ -210,6 +247,7 @@ static void lxd_release(struct gendisk *gd)
 	mutex_lock(&lock);
 	d->users--;
 	windows[d->window].used = jiffies;
+	lxd_leave();
 	mutex_unlock(&lock);
 }
 
@@ -292,7 +330,7 @@ static void lxd_probe(dev_t dev)
 	struct lx_disk *d;
 
 	lxd_tidy();
-	if (MINOR(dev) > INDEX)
+	if (MINOR(dev) > ADDRESS)
 		return;
 	list_for_each_entry(d, &disks, list)
 		if (d->file == MINOR(dev))
@@ -321,6 +359,24 @@ static void lxd_probe(dev_t dev)
 	}
 	list_add(&d->list, &disks);
 }
+
+/* -EBUSY while somebody has the file of the address before: who opens it now would get that one. */
+static int lxd_address(const char *text, const struct kernel_param *param)
+{
+	unsigned int n;
+	int ret = 0;
+
+	mutex_lock(&lock);
+	for (n = 1; n <= WINDOWS; n++)
+		if (lxd_used(n) && windows[n].disk->file == ADDRESS)
+			ret = -EBUSY;
+	if (!ret)
+		lx_term_address(text, strcspn(text, "\n"));
+	mutex_unlock(&lock);
+	return ret;
+}
+static const struct kernel_param_ops address_ops = { .set = lxd_address };
+module_param_cb(address, &address_ops, NULL, 0200);
 
 static int __init lxd_init(void)
 {

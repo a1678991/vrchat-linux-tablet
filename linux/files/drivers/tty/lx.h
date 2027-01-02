@@ -10,6 +10,7 @@ extern unsigned int lx_reads; /* how often a program took something from a tty *
 
 bool lx_term_cooked(struct tty_struct *tty, const u8 *p, int n, unsigned int *column);
 void lx_tell_shell(struct tty_struct *tty, struct pid *job);
+bool lx_begins(struct pid *job);
 void lx_flip_push(struct tty_port *port, struct tty_struct *tty);
 #else
 #define lx_read() do { } while (0)
@@ -18,5 +19,6 @@ static inline bool lx_term_cooked(struct tty_struct *tty, const u8 *p, int n, un
 	return false;
 }
 static inline void lx_tell_shell(struct tty_struct *tty, struct pid *job) { }
+static inline bool lx_begins(struct pid *job) { return false; }
 #endif
 #endif

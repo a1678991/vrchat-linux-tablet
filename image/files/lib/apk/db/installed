@@ -331,7 +331,7 @@ P:apk-tools
 V:3.0.12-r100
 A:riscv64
 S:58614
-I:863048
+I:863448
 T:Alpine Package Keeper - package manager for alpine
 U:https://gitlab.alpinelinux.org/alpine/apk-tools
 L:GPL-2.0-only
@@ -355,7 +355,7 @@ a:0:0:755
 Z:Q1NOGu+xL5Mm9qSkDabVudJ6A5EP0=
 R:apk
 a:0:0:755
-Z:Q1nCM5mUU0v8ub53OxtmfnC/4BgdE=
+Z:Q1OaZHR2v+mMAkIdOPHNBEH9Obxlg=
 F:var
 F:var/cache
 F:var/cache/apk
@@ -365,7 +365,7 @@ P:busybox
 V:1.38.0-r100
 A:riscv64
 S:548299
-I:673037
+I:757358
 T:Size optimized toolbox of many common UNIX utilities
 U:https://busybox.net/
 L:GPL-2.0-only
@@ -379,13 +379,13 @@ r:busybox-initscripts
 F:bin
 R:busybox
 a:0:0:755
-Z:Q1J+TKiH53joD89tmSi4RrjEuWZp8=
+Z:Q1GAHig12G8s1DDOIJeTiBOSo8N28=
 F:etc
 R:securetty
 Z:Q1DinOf6JRpCRgM6vNqjOexd3oSnU=
 F:etc/busybox-paths.d
 R:busybox
-Z:Q1WMrsPvQZQ+s6BRmRnNBTTn3KIi0=
+Z:Q1KZ3iRsnpXpwnwF2p62F9oPhs8fo=
 F:etc/logrotate.d
 R:acpid
 Z:Q1TylyCINVmnS+A/Tead4vZhE7Bks=

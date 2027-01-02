@@ -14,6 +14,7 @@ struct lx_place {
 
 /* drivers/tty/lx_term.c: a word that the world reads */
 void lx_term_ask(u32 word);
+void lx_term_address(const char *s, unsigned int n); /* the same, for file 1001 */
 
 /* drivers/tty/lx_disk.c */
 #ifdef CONFIG_LX_DISK

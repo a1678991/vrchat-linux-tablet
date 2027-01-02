@@ -35,14 +35,17 @@ All changes were made between December 31, 2026 and January 2, 2027.
   `lx_disk.c` shows files that the world downloads as disks, and `fs/erofs/lx_erofs.c` runs programs from them without a copy.
   `Kconfig.lx` has the options.
 - **`linux/changes.patch`** changes to files of the kernel. It calls the floating point code from the trap handler, lets the
-  shell hear Ctrl+C, hands a key at once to the program that waits for it, and seeds the random generator once. In EROFS it
+  shell hear Ctrl+C, drops a Ctrl+Z that would stop a program before it has begun, hands a key at once to the program that waits for it, and seeds the random generator once. In EROFS it
   calls `lx_erofs.c`, and a directory's last name ends where the directory ends, whatever lies behind it in memory. A mount
   first waits for the download and then begins. Ctrl+C ends a program that waits until another one has opened the same disk.
 - **`linux/*.config`** the settings. They come on top of the kernel's own `tinyconfig`.
-- **`busybox/changes.patch`** UTF-8 and wide characters in `vi`, how the shell hears Ctrl+C, how its line editor handles
-  wide characters, and the visitor's time zone. Smaller changes are in `halt`, in `watch`, in `$RANDOM`, in how a key after
+- **`busybox/changes.patch`** UTF-8 and wide characters in `vi`, how the shell hears Ctrl+C and survives it at any
+  moment, for which every call of `malloc()` goes through `shell/ash.c`, how its line editor handles wide characters, and the
+  visitor's time zone. Smaller changes are in `halt`, in `watch`, in `$RANDOM`, in how a key after
   Escape is read, in how `vi` moves and yanks, and in `less`: it takes `-T FILE`, which `man` gives it, and with `-F` it prints
-  a short text and ends, as `git` wants it. `busybox/files/include/zone.h` is new.
+  a short text and ends, as `git` wants it. `httpd` finds the first page of a folder also when it may run programs, `nc` says
+  why it got no connection, `telnetd` starts a shell, because there is no login, and `wget` names `fetch`, a program of the world,
+  for what is not on this machine. `busybox/files/include/zone.h` is new.
 - **`apk-tools/changes.patch`** smaller tables and a smaller buffer, because the processor is slow, and no Ctrl+C ends an
   installation halfway. It asks the program that started it which file of the mirror a package comes from, and puts that
   number into the links it makes. Ours leaves OpenSSL, zstd and the network out, and takes mbedtls for the signatures. In the world it is
@@ -76,7 +79,7 @@ Some comments name files of our own build and tests that are not here.
 ## What is not here
 
 In the world the four programs lie in a picture of the machine's memory, taken after the kernel has started with that root
-file system. The program that takes the picture, our games, our own `apk` and our texts in the file system (they stand in
+file system. The program that takes the picture, our games, our own `apk`, `fetch` and our texts in the file system (they stand in
 `root.list` behind a `#`), the shader, and the tablet are separate works and not under the GPL.
 
 ## License

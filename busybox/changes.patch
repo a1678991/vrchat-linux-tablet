@@ -1,6 +1,7 @@
 These files of BusyBox 1.38.0 were changed by a1678991 between December 31, 2026 and January 2, 2027.
 SPDX-License-Identifier: GPL-2.0-only
 
+  Makefile.flags
   editors/vi.c
   init/halt.c
   libbb/appletlib.c
@@ -8,9 +9,22 @@ SPDX-License-Identifier: GPL-2.0-only
   libbb/read_key.c
   libbb/unicode.c
   miscutils/less.c
+  networking/httpd.c
+  networking/nc_bloaty.c
+  networking/telnetd.c
+  networking/wget.c
   procps/watch.c
   shell/ash.c
 
+--- a/Makefile.flags
++++ b/Makefile.flags
+@@ -221,3 +221,6 @@
+ # (we stole scripts/checkstack.pl from the kernel... thanks guys!)
+ # Reduced from 20k to 16k in 1.9.0.
+ FLTFLAGS += -s 16000
++
++# Every call of malloc() and so on goes through shell/ash.c, which holds Ctrl+C back for as long as it takes
++CFLAGS_busybox += -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free
 --- a/editors/vi.c
 +++ b/editors/vi.c
 @@ -217,7 +217,7 @@
@@ -851,6 +865,102 @@ SPDX-License-Identifier: GPL-2.0-only
  	);
  	argv += optind;
  	num_files = argc - optind;
+--- a/networking/httpd.c
++++ b/networking/httpd.c
+@@ -2784,7 +2784,7 @@
+ 	/* !CGI: it can be only GET or HEAD */
+ #endif
+ 
+-#if ENABLE_FEATURE_HTTPD_BASIC_AUTH
++#if ENABLE_FEATURE_HTTPD_BASIC_AUTH || ENABLE_FEATURE_HTTPD_CGI
+ 	/* Restore truncated .../index.html */
+ 	if (urlp[-1] == '/')
+ 		urlp[0] = index_page[0];
+--- a/networking/nc_bloaty.c
++++ b/networking/nc_bloaty.c
+@@ -912,8 +912,9 @@
+ 			x = 1;                                /* exit status */
+ 			/* if we're scanning at a "one -v" verbosity level, don't print refusals.
+ 			 Give it another -v if you want to see everything. */
+-			if (o_verbose > 1 || (o_verbose && errno != ECONNREFUSED))
+-				bb_perror_msg("%s (%s)", argv[0], themdotted);
++			/* and without -v, nobody would know why nothing happens */
++			if (o_verbose > 1 || (o_verbose ? errno != ECONNREFUSED : !o_zero))
++				bb_perror_msg("%s", argv[0]);
+ 		}
+ 	}
+ 	if (o_verbose > 1)                /* normally we don't care */
+--- a/networking/telnetd.c
++++ b/networking/telnetd.c
+@@ -112,7 +112,7 @@
+ //usage:#define telnetd_full_usage "\n\n"
+ //usage:       "Handle incoming telnet connections"
+ //usage:	IF_NOT_FEATURE_TELNETD_STANDALONE(" via inetd") "\n"
+-//usage:     "\n	-l LOGIN	Exec LOGIN on connect (default /bin/login)"
++//usage:     "\n	-l LOGIN	Exec LOGIN on connect (default /bin/sh)"
+ //usage:     "\n	-f ISSUE_FILE	Display ISSUE_FILE instead of /etc/issue.net"
+ //usage:     "\n	-K		Close connection as soon as login exits"
+ //usage:     "\n			(normally wait until all programs close slave pty)"
+@@ -179,7 +179,7 @@
+ #define G (*(struct globals*)bb_common_bufsiz1)
+ #define INIT_G() do { \
+ 	setup_common_bufsiz(); \
+-	G.loginpath = "/bin/login"; \
++	G.loginpath = "/bin/sh"; /* there is no login here, and no password */ \
+ 	G.issuefile = "/etc/issue.net"; \
+ } while (0)
+ 
+--- a/networking/wget.c
++++ b/networking/wget.c
+@@ -1094,6 +1094,39 @@
+ 	}
+ }
+ 
++/*
++ * This machine is alone on its network. What lies on the internet VRChat has to
++ * load, and the program for that is fetch. Said before anything else, because
++ * "bad address" reads like a mistake in typing.
++ */
++static void here_or_fetch(const char *url)
++{
++	struct addrinfo hint, *to;
++	const char *at;
++	char *host;
++	int fd;
++
++	at = strstr(url, "://");
++	host = xstrdup(at ? at + 3 : url);
++	host[strcspn(host, "/?#")] = '\0';
++	at = strrchr(host, '@');
++	at = at ? at + 1 : host;
++	*strchrnul(at, ':') = '\0';
++	memset(&hint, 0, sizeof(hint));
++	hint.ai_family = AF_INET;
++	hint.ai_socktype = SOCK_DGRAM;
++	if (getaddrinfo(at, NULL, &hint, &to) == 0) {
++		fd = xsocket(AF_INET, SOCK_DGRAM, 0); /* this sends nothing, and only asks for a way */
++		if (connect(fd, to->ai_addr, to->ai_addrlen) == 0) {
++			close(fd);
++			freeaddrinfo(to);
++			free(host);
++			return;
++		}
++	}
++	bb_simple_error_msg_and_die("this only reaches this machine. For the internet: fetch ADDRESS");
++}
++
+ static void download_one_url(const char *url)
+ {
+ 	bool use_proxy;                 /* Use proxies if env vars are set  */
+@@ -1111,6 +1144,8 @@
+ 	server.user = NULL;
+ 	target.user = NULL;
+ 
++	if (!getenv("http_proxy"))
++		here_or_fetch(url);
+ 	parse_url(url, &target);
+ 
+ 	/* Use the proxy if necessary */
 --- a/procps/watch.c
 +++ b/procps/watch.c
 @@ -121,8 +121,11 @@
@@ -869,7 +979,119 @@ SPDX-License-Identifier: GPL-2.0-only
  	return 0; // gcc thinks we can reach this :)
 --- a/shell/ash.c
 +++ b/shell/ash.c
-@@ -3655,9 +3655,15 @@
+@@ -742,6 +742,19 @@
+ #endif
+ 
+ /*
++ * stderr has no buffer of its own, each fprintf() lends it one on the stack.
++ * Who leaves in the middle leaves it behind, and the next message would go to a
++ * stack that is gone.
++ */
++#include <stdio_ext.h>
++static void
++forget_message(void)
++{
++	__fpurge(stderr);
++	setvbuf(stderr, NULL, _IONBF, 0);
++}
++
++/*
+  * Called when a SIGINT is received.  (If the user specifies
+  * that SIGINT is to be trapped or ignored using the trap builtin, then
+  * this routine is not called.)  suppress_int is nonzero when interrupts
+@@ -753,6 +766,7 @@
+ raise_interrupt(void)
+ {
+ 	pending_int = 0;
++	forget_message();
+ 	/* Signal is not automatically unmasked after it is raised,
+ 	 * do it ourself - unmask all signals */
+ 	sigprocmask_allsigs(SIG_UNBLOCK);
+@@ -775,6 +789,72 @@
+ } while (0)
+ #endif
+ 
++/*
++ * Ctrl+C jumps out of whatever this shell is doing. Out of the middle of malloc()
++ * or free() it would leave the heap broken, and the shell would die of that some
++ * lines later. So it waits until they are done, whoever calls them: this file,
++ * the C library, or a builtin that is a program elsewhere. The linker sends every
++ * call through here (--wrap in Makefile.flags).
++ */
++static smallint in_heap, late_int;
++
++static void
++heap_done(void)
++{
++	barrier();
++	in_heap--;
++	barrier(); /* from here on the handler jumps by itself */
++	if (late_int && !in_heap) {
++		late_int = 0;
++		if (!suppress_int && pending_int)
++			raise_interrupt(); /* does not return */
++	}
++}
++
++void *__real_malloc(size_t n);
++void *__real_calloc(size_t m, size_t n);
++void *__real_realloc(void *p, size_t n);
++void __real_free(void *p);
++void *__wrap_malloc(size_t n);
++void *__wrap_calloc(size_t m, size_t n);
++void *__wrap_realloc(void *p, size_t n);
++void __wrap_free(void *p);
++
++void *__wrap_malloc(size_t n)
++{
++	in_heap++;
++	barrier();
++	void *p = __real_malloc(n);
++	heap_done();
++	return p;
++}
++
++void *__wrap_calloc(size_t m, size_t n)
++{
++	in_heap++;
++	barrier();
++	void *p = __real_calloc(m, n);
++	heap_done();
++	return p;
++}
++
++void *__wrap_realloc(void *o, size_t n)
++{
++	in_heap++;
++	barrier();
++	void *p = __real_realloc(o, n);
++	heap_done();
++	return p;
++}
++
++void __wrap_free(void *p)
++{
++	in_heap++;
++	barrier();
++	__real_free(p);
++	heap_done();
++}
++
+ static IF_NOT_ASH_OPTIMIZE_FOR_SIZE(inline) void
+ int_on(void)
+ {
+@@ -2846,8 +2926,10 @@
+ putprompt(const char *s)
+ {
+ 	if (ENABLE_ASH_EXPAND_PRMT) {
++		INTOFF; /* Ctrl+C here, and the next prompt would free the old one again */
+ 		free((char*)cmdedit_prompt);
+ 		cmdedit_prompt = ckstrdup(s);
++		INTON;
+ 		return;
+ 	}
+ 	cmdedit_prompt = s;
+@@ -3655,9 +3737,15 @@
  {
  	// parent momentarily has vforked == 1 too, but it masks
  	// all signals until after it resets vforked to 0.
@@ -887,7 +1109,17 @@ SPDX-License-Identifier: GPL-2.0-only
  
  	if (signo == SIGCHLD) {
  		gotsigchld = 1;
-@@ -3680,6 +3686,13 @@
+@@ -3672,14 +3760,22 @@
+ 	pending_sig = signo;
+ 
+ 	if (signo == SIGINT && !trap[SIGINT]) {
+-		if (!suppress_int) {
++		if (!suppress_int && !in_heap) {
+ 			pending_sig = 0;
+ 			raise_interrupt(); /* does not return */
+ 		}
+ 		pending_int = 1;
++		late_int = in_heap;
  	}
  }
  
@@ -901,7 +1133,7 @@ SPDX-License-Identifier: GPL-2.0-only
  /*
   * Set the signal handler for the specified signal.  The routine figures
   * out what it should be set to.
-@@ -3780,7 +3793,7 @@
+@@ -3780,7 +3876,7 @@
  	act.sa_handler = SIG_DFL;
  	switch (new_act) {
  	case S_CATCH:
@@ -910,7 +1142,17 @@ SPDX-License-Identifier: GPL-2.0-only
  		break;
  	case S_IGN:
  		act.sa_handler = SIG_IGN;
-@@ -4563,6 +4576,11 @@
+@@ -4100,7 +4196,8 @@
+ 
+ 	sigblockall(NULL);
+ 	err = tcsetpgrp(fd, pgrp);
+-	sigclearmask();
++	if (!vforked) /* see vforkexec() */
++		sigclearmask();
+ 	// Unmasking signals would cause any arrived signal to trigger, so why?
+ 	// Generally yes, but there are exceptions. Such as:
+ 	// """
+@@ -4563,6 +4660,11 @@
  	 * ^\^\^\^\hi <--- pressing ^\ (SIGQUIT)
  	 * $ _
  	 */
@@ -922,7 +1164,60 @@ SPDX-License-Identifier: GPL-2.0-only
  	dowait(jp ? DOWAIT_BLOCK : DOWAIT_NONBLOCK, jp);
  	if (!jp)
  		return exitstatus;
-@@ -12132,6 +12150,8 @@
+@@ -6174,6 +6276,8 @@
+ tryexec(const char *cmd, char **argv, char **envp)
+ {
+  repeat:
++	if (vforked)
++		sigclearmask(); /* see vforkexec() */
+ #ifdef SYSV
+ 	do {
+ 		execve(cmd, argv, envp);
+@@ -6181,6 +6285,8 @@
+ #else
+ 	execve(cmd, argv, envp);
+ #endif
++	if (vforked)
++		sigblockall(NULL);
+ 	if (cmd != bb_busybox_exec_path && errno == ENOEXEC) {
+ 		/* Run "cmd" as a shell script:
+ 		 * http://pubs.opengroup.org/onlinepubs/9699919799/utilities/V3_chap02.html
+@@ -6279,7 +6385,9 @@
+ 
+ 	if (!pid) {
+ 		forkchild(jp, n, FORK_FG);
+-		sigclearmask();
++		/* Signals stay blocked until execve() in tryexec(). This memory is the
++		 * parent's, and whom Ctrl+C ends in the middle of malloc() or of a
++		 * message leaves it broken. */
+ 		shellexec(argv[0], argv, path, idx);
+ 		/* NOTREACHED */
+ 	}
+@@ -6812,8 +6920,10 @@
+ 	if (*name == '\0') {
+ 		home = lookupvar("HOME");
+ 	} else {
++		INTOFF; /* it frees its buffer and takes a new one */
+ 		pw = getpwnam(name);
+ 		home = pw ? pw->pw_dir : NULL;
++		INTON;
+ 	}
+ 	*p = c;
+ 	if (!home)
+@@ -11047,10 +11157,12 @@
+ 		spp = varlist.lastp;
+ 		expandarg(argp, &varlist, EXP_VARTILDE);
+ 
++		INTOFF; /* setvareq() asks for it: it frees the old value before it has the new one */
+ 		if (vlocal)
+ 			mklocal((*spp)->text, VEXPORT);
+ 		else
+ 			setvareq((*spp)->text, vflags);
++		INTON;
+ 	}
+ 
+ 	/* Print the command if xflag is set. */
+@@ -12132,6 +12244,8 @@
  }
  
  #if ENABLE_ASH_RANDOM_SUPPORT
@@ -931,7 +1226,7 @@ SPDX-License-Identifier: GPL-2.0-only
  static void FAST_FUNC
  change_random(const char *value)
  {
-@@ -12139,13 +12159,17 @@
+@@ -12139,13 +12253,17 @@
  
  	if (value == NULL) {
  		/* "get", generate */

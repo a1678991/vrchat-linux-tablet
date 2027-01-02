@@ -3,6 +3,7 @@
  * The terminal of the shader machine, /dev/tty1, without CONFIG_VT.
  *
  *   0x80007000  struct lx_head (lx_xterm.h)
+ *   0x80007100 320 bytes, an address on the internet, lx_term_address()
  *   0x80008000  512 lines of 64 bits
  *   0x80100000  512 KiB of cells, 128 for each line
  *
@@ -150,6 +151,26 @@ void lx_tell_shell(struct tty_struct *tty, struct pid *job)
 	put_pid(shell);
 }
 
+/*
+ * A shell that starts a program with vfork() sleeps in the kernel until the
+ * program has begun, and only SIGKILL wakes it. Ctrl+Z in that time would stop
+ * the program before it begins, the shell would never hear of it, and nobody
+ * would be left to continue it. So n_tty asks here first, and that Ctrl+Z is lost.
+ */
+bool lx_begins(struct pid *job)
+{
+	struct task_struct *p;
+	bool begins = false;
+
+	read_lock(&tasklist_lock);
+	do_each_pid_task(job, PIDTYPE_PGID, p) {
+		if (READ_ONCE(p->vfork_done))
+			begins = true;
+	} while_each_pid_task(job, PIDTYPE_PGID, p);
+	read_unlock(&tasklist_lock);
+	return begins;
+}
+
 static unsigned int lx_term_room(struct tty_struct *tty)
 {
 	return 32768;
@@ -181,8 +202,18 @@ static int lx_term_install(struct tty_driver *d, struct tty_struct *tty)
 static int lx_term_open(struct tty_struct *tty, struct file *f)
 {
 	int ret = tty_port_open(&port, tty, f);
+	unsigned long flags;
 
 	term.head->lflag = tty->termios.c_lflag;
+	/*
+	 * Between two shells nobody has the terminal open. Keys that come then lie
+	 * in the buffer of the port, and without this they would until the next key.
+	 */
+	if (!ret && port.count == 1) {
+		spin_lock_irqsave(&in_lock, flags);
+		tty_flip_buffer_push(&port);
+		spin_unlock_irqrestore(&in_lock, flags);
+	}
 	return ret;
 }
 
@@ -271,6 +302,23 @@ static void lx_frame(u8 c)
 void lx_term_ask(u32 word)
 {
 	WRITE_ONCE(term.head->disk, word);
+}
+
+/*
+ * Behind the header: how long an address is, a number made of all of it (FNV-1a),
+ * and its first 312 bytes. The view shows them while file 1001 is asked for.
+ */
+void lx_term_address(const char *s, unsigned int n)
+{
+	u32 *to = (u32 *)(term.head + 1), hash = 0x811c9dc5;
+	unsigned int i;
+
+	for (i = 0; i < n; i++)
+		hash = (hash ^ (u8)s[i]) * 0x01000193;
+	memset(to, 0, 320);
+	memcpy(to + 2, s, min(n, 312u));
+	to[0] = n;
+	to[1] = hash;
 }
 
 static void lx_keys(void);

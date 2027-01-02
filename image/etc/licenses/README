@@ -25,7 +25,8 @@ commit of every program:
 
 We changed the terminal, the disks and the floating point emulation of the
 kernel (drivers/tty/lx_*.c) and a few lines elsewhere in it. In BusyBox,
-Japanese text in vi, two options of less, and how its shell hears Ctrl+C.
+Japanese text in vi, two options of less, how its shell hears Ctrl+C, and a
+few lines of httpd, nc, telnetd and wget.
 
 What apk adds comes from Alpine Linux too. Once it has loaded its list, there
 are in /pkg/index
@@ -33,4 +34,4 @@ are in /pkg/index
   notices        who holds the rights in a program, in the words of its source
   sources.tsv    where the source of each is
 
-apk, 2048, clock, mandel, snake and help were written for this world.
+apk, fetch, 2048, clock, mandel, snake and help were written for this world.

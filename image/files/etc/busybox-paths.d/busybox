@@ -34,8 +34,10 @@ bin/more
 bin/mount
 bin/mountpoint
 bin/mv
+bin/netstat
 bin/nice
 bin/pidof
+bin/ping
 bin/printenv
 bin/ps
 bin/pwd
@@ -61,6 +63,8 @@ bin/vmstat
 bin/watch
 bin/zcat
 sbin/halt
+sbin/ifconfig
+sbin/ip
 sbin/poweroff
 sbin/reboot
 sbin/sysctl
@@ -113,6 +117,7 @@ usr/bin/lzma
 usr/bin/md5sum
 usr/bin/mkfifo
 usr/bin/mkpasswd
+usr/bin/nc
 usr/bin/nl
 usr/bin/nohup
 usr/bin/nproc
@@ -146,7 +151,9 @@ usr/bin/strings
 usr/bin/sum
 usr/bin/tac
 usr/bin/tail
+usr/bin/tcpsvd
 usr/bin/tee
+usr/bin/telnet
 usr/bin/test
 usr/bin/time
 usr/bin/timeout
@@ -169,6 +176,7 @@ usr/bin/uudecode
 usr/bin/uuencode
 usr/bin/uuidgen
 usr/bin/wc
+usr/bin/wget
 usr/bin/which
 usr/bin/whoami
 usr/bin/xargs
@@ -183,5 +191,7 @@ usr/sbin/chpasswd
 usr/sbin/chroot
 usr/sbin/delgroup
 usr/sbin/deluser
+usr/sbin/httpd
 usr/sbin/nologin
 usr/sbin/remove-shell
+usr/sbin/telnetd

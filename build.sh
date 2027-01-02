@@ -45,13 +45,13 @@ refused() {
 
 linux() {
     tree linux
-    local build=$out/build/linux; mkdir -p "$build"
+    local build=$out/build/linux f; mkdir -p "$build"
     local make=(make -s -C "$out/src/linux" O="$build" ARCH=riscv LLVM=1 KBUILD_BUILD_USER=lx KBUILD_BUILD_HOST=lx
                 KBUILD_BUILD_TIMESTAMP=2026-12-31 KBUILD_BUILD_VERSION=1 -j"$jobs")
     "${make[@]}" tinyconfig
-    "$out/src/linux/scripts/kconfig/merge_config.sh" -m -O "$build" "$build/.config" linux/{kernel,term,disk}.config >"$build/merge.log"
+    "$out/src/linux/scripts/kconfig/merge_config.sh" -m -O "$build" "$build/.config" linux/{kernel,term,disk,net}.config >"$build/merge.log"
     "${make[@]}" olddefconfig
-    refused "$build/.config" linux/term.config; refused "$build/.config" linux/disk.config
+    for f in term disk net; do refused "$build/.config" "linux/$f.config"; done
     "${make[@]}" Image
     cp "$build/arch/riscv/boot/Image" "$out/Image"
 }
